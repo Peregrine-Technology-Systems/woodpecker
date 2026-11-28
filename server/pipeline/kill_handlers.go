@@ -63,10 +63,25 @@ func neverStarted(workflows []*model.Workflow) bool {
 	return true
 }
 
-// FinalPipelineStatus is PipelineStatus, except that a kill handler's own
-// success or skip does not turn a killed pipeline partial. Its failure still
-// shows.
+// FinalPipelineStatus is PipelineStatus, except for a pipeline with a recorded
+// cancel. A kill handler's own success or skip does not turn it partial (#435),
+// and it never ends success (#443): a cancel that lands as the last workflow
+// finishes leaves every workflow success, and the cancel must still show. A
+// failure still shows as failure.
 func FinalPipelineStatus(pl *model.Pipeline) model.StatusValue {
+	status := countedStatus(pl)
+	if status == model.StatusSuccess && pl.CancelInfo != nil {
+		if pl.CancelInfo.SupersededBy > 0 {
+			return model.StatusSuperseded
+		}
+		return model.StatusKilled
+	}
+	return status
+}
+
+// countedStatus is PipelineStatus over the workflows that count: a kill
+// handler that succeeded or was skipped does not.
+func countedStatus(pl *model.Pipeline) model.StatusValue {
 	if pl.CancelInfo == nil || len(pl.CancelInfo.KillHandlers) == 0 {
 		return PipelineStatus(pl.Workflows)
 	}
