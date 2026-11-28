@@ -174,5 +174,8 @@ func createNewOutOfOld(old *model.Pipeline) *model.Pipeline {
 	newPipeline.Started = 0
 	newPipeline.Finished = 0
 	newPipeline.Errors = nil
+	// [pts] #443: a restart is a new run, so the old run's cancel is not its own.
+	newPipeline.CancelInfo = nil
+	newPipeline.KillReason = ""
 	return &newPipeline
 }
