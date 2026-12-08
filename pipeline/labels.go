@@ -17,6 +17,7 @@ package pipeline
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 )
@@ -52,25 +53,48 @@ var ErrIncompatibleLabels = errors.New("incompatible label combination")
 
 // KnownTiers is the set of legal `tier` values — the scaling/scheduling classes
 // the scaler provisions. A `tier` outside this set (e.g. the dead `tier: local`)
-// is a misconfiguration and rejected at submit. Update this list — in lockstep
-// with the scaler — when a new scaling class is introduced. NOTE: a specific host
-// is NOT a tier; pin to a host via `backend: local-<host>` instead.
-var KnownTiers = []string{"spot", "ondemand", "n2", "integration-test"}
+// is a misconfiguration and rejected at submit. These are the built-in classes;
+// a newer scaler class is added through EnvExtraTiers in the server's config,
+// without a fork release ([pts] #449). NOTE: a specific host is NOT a tier; pin
+// to a host via `backend: local-<host>` instead.
+var KnownTiers = []string{"spot", "ondemand", "n2", "integration-test", "hm2"}
 
 // ValidateLabelCombination rejects task label sets no agent can satisfy.
 //
 // Sole rule (#255/#261): if `tier` is set (non-empty), it must be one of
-// KnownTiers. `backend` and `platform` are free-form constraints and are not
+// AcceptedTiers (KnownTiers plus EnvExtraTiers, #449). `backend` and `platform` are free-form constraints and are not
 // gated — backend in particular is deliberately extensible (engine → flavor →
 // `local-<host>` host pin). Empty-valued and internal (org-id, repo, …) labels
 // are ignored. A nil/empty map is valid.
 func ValidateLabelCombination(labels map[string]string) error {
 	tier := strings.TrimSpace(labels[LabelFilterTier])
 
-	if tier != "" && !slices.Contains(KnownTiers, tier) {
+	if tier == "" {
+		return nil
+	}
+	if accepted := AcceptedTiers(); !slices.Contains(accepted, tier) {
 		return fmt.Errorf("%w: unknown tier=%q (valid tiers: %s). A specific host is not a tier — pin to it via backend=local-<host>",
-			ErrIncompatibleLabels, tier, strings.Join(KnownTiers, ", "))
+			ErrIncompatibleLabels, tier, strings.Join(accepted, ", "))
 	}
 
 	return nil
+}
+
+// EnvExtraTiers names further tiers to accept, comma-separated ([pts] #449).
+// A new scaler class then needs a server config change, not a fork release.
+// It only adds: the built-in KnownTiers are always accepted, so a mistyped
+// value can widen the set but never refuse `spot`.
+const EnvExtraTiers = "WOODPECKER_EXTRA_TIERS"
+
+// AcceptedTiers returns KnownTiers followed by any further tiers from
+// EnvExtraTiers, trimmed, without empty entries or duplicates. It is read on
+// every call, as DeployPatterns is.
+func AcceptedTiers() []string {
+	accepted := slices.Clone(KnownTiers)
+	for _, extra := range strings.Split(os.Getenv(EnvExtraTiers), ",") {
+		if extra = strings.TrimSpace(extra); extra != "" && !slices.Contains(accepted, extra) {
+			accepted = append(accepted, extra)
+		}
+	}
+	return accepted
 }

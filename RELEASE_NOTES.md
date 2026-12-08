@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- fix: the server accepts `tier: hm2`, and a new scaling tier can come from server config instead of a fork release (#449).
+  - **Before:** the accepted tiers were hard-coded (`spot, ondemand, n2, integration-test`). A pipeline that routed a workflow to the scaler's new `hm2` class was refused at submit time with `unknown tier="hm2"`.
+  - **Now:** `hm2` is built in. The server env `WOODPECKER_EXTRA_TIERS` takes a comma-separated list of further tiers, read like `WOODPECKER_DEPLOY_PATTERNS`, so the next class needs only a server config change.
+  - **Extras only add:** the built-in tiers are always accepted, so a mistyped value can widen the set but never refuse `spot`. The refusal message lists every accepted tier, extras included.
+  - **Tests:** they failed before the change, and they fail again if the env read is removed.
 - feat: a config extension can let a proven earlier run satisfy a workflow, and a failing extension no longer stops CI (#447; a fork divergence). This is for the infrastructure team's work on CI workflows that only skip, so that they never wait for a build VM.
   - **Fallback:** before, a config extension that timed out or refused the connection, or answered 5xx, left the pipeline in error with "could not load config from forge", so no CI ran. Now the forge's config runs, on both create and restart, and each fallback is counted in `woodpecker_config_extension_fallback_total{reason}`, published at 0 from boot.
   - **Satisfied workflows:** the extension's response may name, per workflow, an earlier pipeline that already ran it. Engineering ruled that the server proves every claim itself. It accepts one only when that pipeline, in the same repo, ended success; its workflow of the same name ended success; and its commit has the same git tree, read from GitHub. Any doubt runs the workflow.
