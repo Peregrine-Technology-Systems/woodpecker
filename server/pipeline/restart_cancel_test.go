@@ -87,7 +87,13 @@ func realRestartStore(t *testing.T) store.Store {
 // startable mocks what parsing and starting a restarted pipeline reach.
 func startable(t *testing.T, files []*forge_types.FileMeta) {
 	t.Helper()
-	fg, manager := restartEnvFiles(t, files, nil)
+	startableWith(t, files, nil)
+}
+
+// startableWith is startable with a config service that also returns fetchErr.
+func startableWith(t *testing.T, files []*forge_types.FileMeta, fetchErr error) {
+	t.Helper()
+	fg, manager := restartEnvFiles(t, files, fetchErr)
 	fg.On("Netrc", mock.Anything, mock.Anything).Return(&model.Netrc{}, nil).Maybe()
 	fg.On("Name").Return("github").Maybe()
 	fg.On("URL").Return("https://github.com").Maybe()
@@ -157,6 +163,19 @@ func TestRestart_LinksRecoveredConfigs(t *testing.T) {
 	assert.Len(t, linked, 1)
 }
 
+// #447: a config service that is down hands back the stored config with its
+// error. A restart then runs that config instead of failing.
+func TestRestart_ConfigServiceDownRunsTheStoredConfig(t *testing.T) {
+	startableWith(t, nil, errors.New("service down"))
+	s := realRestartStore(t)
+	user, repo, old := seedCancelled(t, s, restartYAML)
+
+	got, err := Restart(context.Background(), s, old, user, repo, nil)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.NotEqual(t, old.ID, got.ID)
+}
+
 // noWorkflows is a real store that cannot save workflows.
 type noWorkflows struct{ store.Store }
 
@@ -209,8 +228,8 @@ func TestRestart_FailuresStartNothing(t *testing.T) {
 		_, err := Restart(context.Background(), s, old(), user, repo, nil)
 		assert.ErrorContains(t, err, "failure to get pipeline config")
 	})
-	t.Run("fetch fails", func(t *testing.T) {
-		restartEnv(t, errors.New("forge down"))
+	t.Run("fetch fails with nothing to fall back to", func(t *testing.T) {
+		restartEnvFiles(t, []*forge_types.FileMeta{}, errors.New("service down"))
 		s := store_mocks.NewMockStore(t)
 		s.On("ConfigsForPipeline", int64(5)).Return(conf, nil)
 		_, err := Restart(context.Background(), s, old(), user, repo, nil)
