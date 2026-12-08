@@ -101,7 +101,7 @@ func newCreateEnv(t *testing.T, trees map[string]string, claimsFor func(prior in
 	require.NoError(t, s.CreateUser(user))
 	repo := &model.Repo{ForgeRemoteID: "1", Owner: "org", Name: "fork", FullName: "org/fork", IsActive: true, UserID: user.ID, Config: ".woodpecker"}
 	require.NoError(t, s.CreateRepo(repo))
-	prior := &model.Pipeline{RepoID: repo.ID, Commit: "c-old", Status: model.StatusSuccess, Event: model.EventPush}
+	prior := &model.Pipeline{RepoID: repo.ID, Commit: "c-old", Status: model.StatusSuccess, Event: model.EventPush, Branch: "main"}
 	require.NoError(t, s.CreatePipeline(prior))
 	require.NoError(t, s.WorkflowsCreate([]*model.Workflow{
 		{PipelineID: prior.ID, PID: 1, Name: "ci", State: model.StatusSuccess},

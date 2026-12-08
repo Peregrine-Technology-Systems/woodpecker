@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- fix: a "satisfied" claim from the config extension must also come from a push to the same branch (#451). This came from the infrastructure team's security review.
+  - **The gap:** #447 accepted a claim when the earlier pipeline had the same tree and succeeded. But a workflow can run different steps by event and by branch, so a success on a pull request, a manual run or another branch did not prove a push. A forged commit status could steer the extension to such a pipeline.
+  - **Now:** only a push is satisfied, and only by a successful push to the same branch. Each refusal is counted in `woodpecker_satisfied_claims_total` as `event_not_push`, `event_mismatch` or `branch_mismatch`, and all three are published from boot.
+  - **Tests:** the event and branch tests failed before the change, and removing each check fails a test.
 - fix: the server accepts `tier: hm2`, and a new scaling tier can come from server config instead of a fork release (#449).
   - **Before:** the accepted tiers were hard-coded (`spot, ondemand, n2, integration-test`). A pipeline that routed a workflow to the scaler's new `hm2` class was refused at submit time with `unknown tier="hm2"`.
   - **Now:** `hm2` is built in. The server env `WOODPECKER_EXTRA_TIERS` takes a comma-separated list of further tiers, read like `WOODPECKER_DEPLOY_PATTERNS`, so the next class needs only a server config change.

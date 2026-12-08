@@ -179,6 +179,7 @@ These two behaviors are specific to this fork (Peregrine #447). Upstream Woodpec
 
 The server does not take the claim on trust. It accepts it only when all of these hold:
 
+- this pipeline is a `push`, and pipeline 21759 was a `push` to the same branch (a workflow can run different steps by event and branch, so nothing else proves it; other events are never satisfied for now);
 - pipeline 21759 exists in this repository and ended `success`;
 - its workflow named `ci` ended `success`;
 - its commit has the same git tree as this pipeline's commit, as read from the forge.

@@ -55,7 +55,7 @@ func (noActiveList) GetActivePipelineList(*model.Repo) ([]*model.Pipeline, error
 func TestApplySatisfied_UnreadableRecordsRunTheWorkflow(t *testing.T) {
 	f := seedClaims(t)
 	claim := func() *model.Pipeline {
-		return withWorkflows(&model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new",
+		return withWorkflows(&model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new", Event: model.EventPush, Branch: "main",
 			SatisfiedClaims: map[string]int64{"ci": f.proven.Number}}, pendingItems("ci"))
 	}
 
