@@ -67,7 +67,7 @@ func seedClaims(t *testing.T) claimFixture {
 	repo := &model.Repo{ForgeRemoteID: "1", Owner: "org", Name: "fork", FullName: "org/fork", IsActive: true, UserID: user.ID}
 	require.NoError(t, s.CreateRepo(repo))
 	run := func(status, ci, bats model.StatusValue) *model.Pipeline {
-		pl := &model.Pipeline{RepoID: repo.ID, Commit: "c-old", Status: status, Event: model.EventPush}
+		pl := &model.Pipeline{RepoID: repo.ID, Commit: "c-old", Status: status, Event: model.EventPush, Branch: "main"}
 		require.NoError(t, s.CreatePipeline(pl))
 		require.NoError(t, s.WorkflowsCreate([]*model.Workflow{
 			{PipelineID: pl.ID, PID: 1, Name: "ci", State: ci},
@@ -128,7 +128,7 @@ func TestApplySatisfied_OnlyAProvenClaimSkipsTheWorkflow(t *testing.T) {
 		"forge has no trees": {map[string]int64{"ci": f.proven.Number}, nil, nil, true, model.StatusPending, claimTreeUnreadable},
 	} {
 		t.Run(name, func(t *testing.T) {
-			pl := &model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new", SatisfiedClaims: tc.claims}
+			pl := &model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new", Event: model.EventPush, Branch: "main", SatisfiedClaims: tc.claims}
 			items := pendingItems("ci")
 			var fg any = &treeForge{MockForge: forge_mocks.NewMockForge(t), trees: tc.trees, err: tc.err}
 			if tc.noTree {
@@ -149,7 +149,7 @@ func TestApplySatisfied_OnlyAProvenClaimSkipsTheWorkflow(t *testing.T) {
 func TestApplySatisfied_TheClaimedWorkflowMustHavePassed(t *testing.T) {
 	f := seedClaims(t)
 	fg := &treeForge{MockForge: forge_mocks.NewMockForge(t), trees: map[string]string{"c-old": "T1", "c-new": "T1"}}
-	pl := &model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new",
+	pl := &model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new", Event: model.EventPush, Branch: "main",
 		SatisfiedClaims: map[string]int64{"bats": f.proven.Number, "lint": f.proven.Number}}
 	items := pendingItems("bats", "lint")
 	before := claimResults(claimWorkflowNotSuccess)
@@ -170,7 +170,7 @@ func TestApplySatisfied_ClaimingEverythingRunsWhatIsNotProven(t *testing.T) {
 	for _, name := range []string{"ci", "bats", "lint", "deploy"} {
 		claims[name] = f.proven.Number
 	}
-	pl := &model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new", SatisfiedClaims: claims}
+	pl := &model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new", Event: model.EventPush, Branch: "main", SatisfiedClaims: claims}
 	items := pendingItems("ci", "bats", "lint", "deploy")
 
 	applySatisfied(context.Background(), fg, f.s, f.repo, f.user, withWorkflows(pl, items))
@@ -189,7 +189,7 @@ func TestApplySatisfied_ClaimingEverythingRunsWhatIsNotProven(t *testing.T) {
 func TestApplySatisfied_RecordsWhatItReliedOn(t *testing.T) {
 	f := seedClaims(t)
 	fg := &treeForge{MockForge: forge_mocks.NewMockForge(t), trees: map[string]string{"c-old": "T1", "c-new": "T1"}}
-	pl := &model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new", SatisfiedClaims: map[string]int64{"ci": f.proven.Number}}
+	pl := &model.Pipeline{ID: 999, RepoID: f.repo.ID, Commit: "c-new", Event: model.EventPush, Branch: "main", SatisfiedClaims: map[string]int64{"ci": f.proven.Number}}
 	items := pendingItems("ci")
 
 	applySatisfied(context.Background(), fg, f.s, f.repo, f.user, withWorkflows(pl, items))
@@ -213,13 +213,13 @@ func TestApplySatisfied_NoClaimsOrBlockedChangeNothing(t *testing.T) {
 	fg := &treeForge{MockForge: forge_mocks.NewMockForge(t), err: errors.New("must not be asked")}
 
 	items := pendingItems("ci")
-	applySatisfied(context.Background(), fg, f.s, f.repo, f.user, withWorkflows(&model.Pipeline{ID: 999, Commit: "c-new"}, items))
+	applySatisfied(context.Background(), fg, f.s, f.repo, f.user, withWorkflows(&model.Pipeline{ID: 999, Commit: "c-new", Event: model.EventPush, Branch: "main"}, items))
 	assert.Equal(t, model.StatusPending, items[0].Workflow.State)
 
 	items[0].Workflow.State = model.StatusBlocked
 	before := claimResults(claimTreeUnreadable)
 	applySatisfied(context.Background(), fg, f.s, f.repo, f.user,
-		withWorkflows(&model.Pipeline{ID: 999, Commit: "c-new", SatisfiedClaims: map[string]int64{"ci": f.proven.Number}}, items))
+		withWorkflows(&model.Pipeline{ID: 999, Commit: "c-new", Event: model.EventPush, Branch: "main", SatisfiedClaims: map[string]int64{"ci": f.proven.Number}}, items))
 	assert.Equal(t, model.StatusBlocked, items[0].Workflow.State)
 	assert.InDelta(t, before, claimResults(claimTreeUnreadable), 0, "a blocked workflow is not even checked")
 }

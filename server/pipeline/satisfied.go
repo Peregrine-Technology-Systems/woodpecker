@@ -38,6 +38,9 @@ const (
 	claimWorkflowNotSuccess = "workflow_not_success"
 	claimTreeMismatch       = "tree_mismatch"
 	claimTreeUnreadable     = "tree_unreadable"
+	claimEventMismatch      = "event_mismatch"
+	claimBranchMismatch     = "branch_mismatch"
+	claimEventNotPush       = "event_not_push"
 )
 
 var satisfiedClaimsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
@@ -50,7 +53,8 @@ var satisfiedClaimsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 // every result at 0 from boot, so "no claims" and "metric missing" differ.
 func init() {
 	for _, result := range []string{claimAccepted, claimNoPipeline, claimPipelineNotSuccess,
-		claimWorkflowNotSuccess, claimTreeMismatch, claimTreeUnreadable} {
+		claimWorkflowNotSuccess, claimTreeMismatch, claimTreeUnreadable,
+		claimEventNotPush, claimEventMismatch, claimBranchMismatch} {
 		satisfiedClaimsTotal.WithLabelValues(result)
 	}
 }
@@ -74,9 +78,10 @@ type claimCheck struct {
 
 // applySatisfied marks each pending workflow the config service claimed as
 // already run, but only when the server proves the claim ([pts] #447; ENG
-// ruling on infra#9346): the named pipeline of this repo succeeded, its
-// workflow of the same name succeeded, and its commit has this commit's git
-// tree. Any doubt leaves the workflow to run.
+// ruling on infra#9346): this is a push, and the named pipeline of this repo
+// was a push to the same branch that succeeded (#451), its workflow of the
+// same name succeeded, and its commit has this commit's git tree. Any doubt
+// leaves the workflow to run.
 //
 // It works on the pipeline's workflows, which are the same objects the queue
 // later reads from the pipeline items.
@@ -108,6 +113,18 @@ func (c claimCheck) prove(workflow string, number int64) (string, string) {
 	}
 	if prior.Status != model.StatusSuccess {
 		return "", claimPipelineNotSuccess
+	}
+	// [pts] #451: a workflow can run different steps by event and branch, so
+	// only a push on the same branch proves a push. Other events are never
+	// satisfied for now.
+	if c.pl.Event != model.EventPush {
+		return "", claimEventNotPush
+	}
+	if prior.Event != c.pl.Event {
+		return "", claimEventMismatch
+	}
+	if prior.Branch != c.pl.Branch {
+		return "", claimBranchMismatch
 	}
 	if !workflowPassed(c.store, prior, workflow) {
 		return "", claimWorkflowNotSuccess
