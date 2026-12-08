@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix: a GitHub push now strips only the leading `refs/heads/` from its ref to get the branch name (#453). It used to remove every `refs/heads/` in the ref, so the branches `a/refs/heads/x` and `a/x` both became `a/x`, and the #451 same-branch check could treat two branches as one. The same fix applies to a tag's base branch. Found in the infrastructure team's review; both tests failed before the change.
 - fix: a "satisfied" claim from the config extension must also come from a push to the same branch (#451). This came from the infrastructure team's security review.
   - **The gap:** #447 accepted a claim when the earlier pipeline had the same tree and succeeded. But a workflow can run different steps by event and by branch, so a success on a pull request, a manual run or another branch did not prove a push. A forged commit status could steer the extension to such a pipeline.
   - **Now:** only a push is satisfied, and only by a successful push to the same branch. Each refusal is counted in `woodpecker_satisfied_claims_total` as `event_not_push`, `event_mismatch` or `branch_mismatch`, and all three are published from boot.
