@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -86,15 +87,49 @@ func ValidateLabelCombination(labels map[string]string) error {
 // value can widen the set but never refuse `spot`.
 const EnvExtraTiers = "WOODPECKER_EXTRA_TIERS"
 
-// AcceptedTiers returns KnownTiers followed by any further tiers from
-// EnvExtraTiers, trimmed, without empty entries or duplicates. It is read on
-// every call, as DeployPatterns is.
+// tierName is the shape of a tier: lower-case letters, digits and inner
+// hyphens, as the scaler names its classes. Anything else in
+// EnvExtraTiers is a typo, never a tier an agent serves.
+var tierName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// extraTiers splits EnvExtraTiers into trimmed, non-empty entries.
+func extraTiers() []string {
+	var out []string
+	for _, extra := range strings.Split(os.Getenv(EnvExtraTiers), ",") {
+		if extra = strings.TrimSpace(extra); extra != "" {
+			out = append(out, extra)
+		}
+	}
+	return out
+}
+
+// AcceptedTiers returns KnownTiers followed by the well-formed tiers from
+// EnvExtraTiers, without duplicates. It is read on every call, as
+// DeployPatterns is. A malformed entry is skipped here; CheckExtraTiers
+// refuses it at boot.
 func AcceptedTiers() []string {
 	accepted := slices.Clone(KnownTiers)
-	for _, extra := range strings.Split(os.Getenv(EnvExtraTiers), ",") {
-		if extra = strings.TrimSpace(extra); extra != "" && !slices.Contains(accepted, extra) {
+	for _, extra := range extraTiers() {
+		if tierName.MatchString(extra) && !slices.Contains(accepted, extra) {
 			accepted = append(accepted, extra)
 		}
 	}
 	return accepted
+}
+
+// CheckExtraTiers validates EnvExtraTiers for the server to run at boot
+// ([pts] #449, ENG's guard). It returns the tiers it adds beyond KnownTiers,
+// for the boot log, or an error naming the first malformed entry, so a typo
+// stops the server loudly instead of quietly adding a tier no agent serves.
+func CheckExtraTiers() ([]string, error) {
+	var added []string
+	for _, extra := range extraTiers() {
+		if !tierName.MatchString(extra) {
+			return nil, fmt.Errorf("%s: %q is not a tier name (lower-case letters, digits and inner hyphens)", EnvExtraTiers, extra)
+		}
+		if !slices.Contains(KnownTiers, extra) && !slices.Contains(added, extra) {
+			added = append(added, extra)
+		}
+	}
+	return added, nil
 }

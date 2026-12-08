@@ -54,3 +54,46 @@ func TestAcceptedTiers_NoDuplicates(t *testing.T) {
 	t.Setenv(EnvExtraTiers, "spot,hm2,std2,std2")
 	assert.Equal(t, append(append([]string{}, KnownTiers...), "std2"), AcceptedTiers())
 }
+
+// ENG's guard on #449: a malformed WOODPECKER_EXTRA_TIERS value is refused at
+// boot, loudly, rather than quietly adding a tier no agent will ever serve.
+// A well-formed list is returned so the server can log it.
+func TestCheckExtraTiers(t *testing.T) {
+	for _, tc := range []struct {
+		env     string
+		want    []string
+		wantErr string
+	}{
+		{"", nil, ""},
+		{" std2 , hc8 ,,", []string{"std2", "hc8"}, ""},
+		{"rel-2", []string{"rel-2"}, ""},
+		{"hm2", nil, ""}, // already built in: nothing extra
+		{"std 2", nil, `"std 2"`},
+		{"Std2", nil, `"Std2"`},
+		{"std2;hc8", nil, `"std2;hc8"`},
+		{"-std2", nil, `"-std2"`},
+	} {
+		t.Run(tc.env, func(t *testing.T) {
+			t.Setenv(EnvExtraTiers, tc.env)
+			got, err := CheckExtraTiers()
+			if tc.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+				assert.Contains(t, err.Error(), EnvExtraTiers)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// At runtime a malformed entry is never accepted, so even a server started
+// without the boot check cannot route to it.
+func TestAcceptedTiers_SkipsMalformedEntries(t *testing.T) {
+	t.Setenv(EnvExtraTiers, "std2,bad tier,Up")
+	accepted := AcceptedTiers()
+	assert.Contains(t, accepted, "std2")
+	assert.NotContains(t, accepted, "bad tier")
+	assert.NotContains(t, accepted, "Up")
+}
