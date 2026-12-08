@@ -161,3 +161,28 @@ Example response:
   ]
 }
 ```
+
+### Fork divergence: fallback and satisfied workflows
+
+These two behaviors are specific to this fork (Peregrine #447). Upstream Woodpecker has neither.
+
+**A failing extension does not stop CI.** If the extension cannot be reached, times out, or answers with anything other than `200` or `204`, the configuration fetched from the forge runs instead. Each such fallback is counted in `woodpecker_config_extension_fallback_total{reason}`, where `reason` is `unreachable` or `bad_status`. An exclusive extension has no forge configuration to fall back to, so a failure there is still an error.
+
+**A workflow can be satisfied by an earlier run.** The response may also carry `satisfied`, which maps a workflow name to the number of an earlier pipeline in the same repository:
+
+```json
+{
+  "configs": [ ... ],
+  "satisfied": { "ci": 21759 }
+}
+```
+
+The server does not take the claim on trust. It accepts it only when all of these hold:
+
+- pipeline 21759 exists in this repository and ended `success`;
+- its workflow named `ci` ended `success`;
+- its commit has the same git tree as this pipeline's commit, as read from the forge.
+
+When the claim holds, the workflow is created as `success` and never queued, so it needs no agent. It posts a `success` commit status, and the workflows that depend on it run as usual. The pipeline gets a warning naming the pipeline and tree it relied on. If every workflow is satisfied, the pipeline ends `success` at once.
+
+When the claim does not hold, the workflow runs. That covers any doubt: a missing pipeline, a failure, a different tree, or an error reading either tree. Each claim's result is counted in `woodpecker_satisfied_claims_total{result}`. A workflow that is awaiting approval is never satisfied. Only the GitHub forge can read trees today, so on any other forge every workflow runs.

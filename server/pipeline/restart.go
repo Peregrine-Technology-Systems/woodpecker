@@ -56,7 +56,12 @@ func Restart(ctx context.Context, store store.Store, lastPipeline *model.Pipelin
 	// If the config service is active we should refetch the config in case something changed
 	configService := server.Config.Services.Manager.ConfigServiceFromRepo(repo)
 	pipelineFiles, err = configService.Fetch(ctx, forge, user, repo, lastPipeline, pipelineFiles, true)
-	if err != nil {
+	switch {
+	case err != nil && len(pipelineFiles) > 0:
+		// [pts] #447: the config service failed but handed back the stored
+		// config, which runs, as on a new pipeline.
+		log.Warn().Err(err).Str("repo", repo.FullName).Msg("restart: config service failed, using the stored config")
+	case err != nil:
 		return nil, &ErrBadRequest{
 			Msg: fmt.Sprintf("On fetching external pipeline config: %s", err),
 		}
