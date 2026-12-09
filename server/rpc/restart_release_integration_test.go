@@ -105,12 +105,18 @@ func TestRestart_UnrenewedRestoredWorkIsKilledAloneAndNotAtBoot(t *testing.T) {
 	claim(t, after, 7)
 
 	// Agent 7 renews only its new work; the restored work is never renewed.
+	// #445: the release writes the workflow first and the pipeline after it,
+	// so wait for the pipeline, the last write. Waiting on the workflow alone
+	// let the checks below read between the two writes under CPU load.
 	require.Eventually(t, func() bool {
 		_ = after.Extend(context.Background(), 7, otherID)
-		got, err := s.WorkflowLoad(wf.ID)
-		return err == nil && got.State == model.StatusKilled
+		got, err := s.GetPipeline(pl.ID)
+		return err == nil && got.Status == model.StatusKilled
 	}, 5*time.Second, 50*time.Millisecond, "unrenewed restored work that ran must be killed, in bounded time")
 
+	killedWf, err := s.WorkflowLoad(wf.ID)
+	require.NoError(t, err)
+	assert.Equal(t, model.StatusKilled, killedWf.State)
 	killed, err := s.GetPipeline(pl.ID)
 	require.NoError(t, err)
 	assert.Equal(t, model.StatusKilled, killed.Status)
