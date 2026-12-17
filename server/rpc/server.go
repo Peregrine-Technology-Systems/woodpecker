@@ -35,6 +35,7 @@ import (
 	"go.woodpecker-ci.org/woodpecker/v3/server/pipeline"
 	"go.woodpecker-ci.org/woodpecker/v3/server/pubsub"
 	"go.woodpecker-ci.org/woodpecker/v3/server/queue"
+	"go.woodpecker-ci.org/woodpecker/v3/server/reservedagent"
 	"go.woodpecker-ci.org/woodpecker/v3/server/store"
 	"go.woodpecker-ci.org/woodpecker/v3/server/workflowtoken"
 	"go.woodpecker-ci.org/woodpecker/v3/version"
@@ -101,6 +102,7 @@ func NewRPC(queue queue.Queue, logger logging.Log, pubsub *pubsub.Publisher, sto
 		noScheduleOverrideLabel:  loadNoScheduleOverrideLabel(),
 		preemptRequeues:          make(map[int64]int),     // #275 self-heal budget
 		workflowTokens:           workflowtoken.FromEnv(), // #456, off unless configured
+		reserved:                 reservedagent.FromEnv(), // #463, none unless configured
 	}
 }
 

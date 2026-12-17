@@ -3,6 +3,10 @@
 ## Unreleased
 
 - feat!: the server needs a gRPC secret of its own (a fork change). Set `WOODPECKER_GRPC_SECRET` or `WOODPECKER_GRPC_SECRET_FILE` to a long random value **before upgrading**, for example from `openssl rand -hex 32`. Without one the server stops at once and says so. Agents need no change; those on gRPC sign in again after the restart.
+- feat: an agent can be reserved for listed repos and refs (#463; a fork addition). No agent is reserved unless configured, and then nothing else changes.
+  - **Config:** `WOODPECKER_RESERVED_AGENTS` (the `backend` labels of the reserved agents, comma-separated) and `WOODPECKER_RESERVED_AGENTS_FILE` (one rule per line: `<label> <repo id> <event> <full ref>`). The file is read at each pickup, so changing a rule needs no restart.
+  - **A reserved agent takes a workflow only if** the workflow asks for it by that label, a rule matches the run as the server recorded it, and nobody added variables to the run.
+  - **A refused workflow fails at once** and names the agent; the server log says why. If the file can't be read, a reserved agent takes nothing, so check a new file before installing it.
 - feat: a workflow token says when the commit of a tag, release or deployment run is on `main` (#460; follows #456). Their ref can't show it.
   - **How:** when an agent picks such a workflow up, the server asks GitHub whether the branch `refs/heads/main` contains the commit. If it does, the token carries `commit_on_main: "true"`.
   - **Never "false":** if the commit isn't on `main`, the repo has no `main`, or GitHub doesn't clearly answer within 5 seconds, the claim is left out and the log says so. The workflow still runs.

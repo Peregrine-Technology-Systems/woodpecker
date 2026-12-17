@@ -59,7 +59,7 @@ func claims(r Run, audience string, from, until time.Time) (jwt.MapClaims, error
 		return nil, err
 	}
 	repoID := strconv.FormatInt(r.Repo.ID, 10)
-	ref, branch := refAndBranch(r.Pipeline)
+	ref, branch := RefAndBranch(r.Pipeline)
 	c := jwt.MapClaims{
 		"iss": r.Issuer, "aud": audience, "jti": uuid.NewString(),
 		// The repo alone: a verifier keeps a lasting record per subject.
@@ -113,10 +113,10 @@ func callerVariables(p *model.Pipeline) (string, error) {
 	return strings.Join(slices.Sorted(maps.Keys(given)), ","), nil
 }
 
-// refAndBranch returns the full ref and the branch, each empty where the
+// RefAndBranch returns the full ref and the branch, each empty where the
 // server's record of it is not reliable. On a pull request the branch is the
 // target, so a rule on the branch must check the event too.
-func refAndBranch(p *model.Pipeline) (ref, branch string) {
+func RefAndBranch(p *model.Pipeline) (ref, branch string) {
 	if strings.HasPrefix(p.Ref, "refs/") {
 		ref = p.Ref
 	}
