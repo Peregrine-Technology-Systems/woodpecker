@@ -152,7 +152,7 @@ func TestNext_AgentReceivesAVerifiableToken(t *testing.T) {
 		"iss": "https://ci.example.com", "sub": "repo:" + strconv.FormatInt(ts.repo.ID, 10), "aud": "secret-store",
 		"repo_id": strconv.FormatInt(ts.repo.ID, 10), "repo": "org/app",
 		"event": "push", "ref": "refs/heads/main", "branch": "main", "commit": "abc",
-		"from_fork": "false", "caller_variables": "false",
+		"from_fork": "false", "caller_variables": "none",
 		"pipeline": strconv.FormatInt(pl.Number, 10), "workflow_id": strconv.FormatInt(wf.ID, 10), "workflow": "deploy",
 	}, claims)
 

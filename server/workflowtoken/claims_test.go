@@ -15,17 +15,20 @@
 package workflowtoken
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"go.woodpecker-ci.org/woodpecker/v3/server/model"
 )
 
 func TestClaims_OfAPush(t *testing.T) {
 	now := time.Unix(1000, 0)
-	got := claims(pushRun(), "store", now, now.Add(time.Minute))
+	got, err := claims(pushRun(), "store", now, now.Add(time.Minute))
+	require.NoError(t, err)
 	assert.NotEmpty(t, got["jti"])
 	delete(got, "jti")
 	assert.Equal(t, map[string]any{
@@ -33,7 +36,7 @@ func TestClaims_OfAPush(t *testing.T) {
 		"iat": int64(1000), "nbf": int64(1000), "exp": int64(1060),
 		"repo_id": "42", "repo": "org/app",
 		"event": "push", "ref": "refs/heads/main", "branch": "main", "commit": "abc",
-		"from_fork": "false", "caller_variables": "false",
+		"from_fork": "false", "caller_variables": "none",
 		"pipeline": "7", "workflow_id": "99", "workflow": "deploy",
 	}, map[string]any(got))
 }
@@ -62,24 +65,65 @@ func TestClaims_RefAndBranchByEvent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := pushRun()
 			r.Pipeline.Event, r.Pipeline.Ref, r.Pipeline.Branch = tc.event, tc.ref, tc.branch
-			got := claims(r, "a", time.Now(), time.Now())
+			got, err := claims(r, "a", time.Now(), time.Now())
+			require.NoError(t, err)
 			assert.Equal(t, tc.wantRef, got["ref"])
 			assert.Equal(t, tc.wantBranch, got["branch"])
 		})
 	}
 }
 
-func TestClaims_ForkVariablesAndEmptyValues(t *testing.T) {
+func TestClaims_ForkAndEmptyValues(t *testing.T) {
 	r := pushRun()
 	r.Pipeline.FromFork = true
 	r.Pipeline.Commit = ""
-	r.Pipeline.AdditionalVariables = map[string]string{"A": "1"}
-	got := claims(r, "a", time.Now(), time.Now())
+	got, err := claims(r, "a", time.Now(), time.Now())
+	require.NoError(t, err)
 	assert.Equal(t, "true", got["from_fork"])
-	assert.Equal(t, "true", got["caller_variables"])
 	assert.NotContains(t, got, "commit", "a claim with no value is left out")
+}
 
-	r = pushRun()
-	r.Pipeline.RestartVariables = true
-	assert.Equal(t, "true", claims(r, "a", time.Now(), time.Now())["caller_variables"])
+func variablesClaim(t *testing.T, given map[string]string, restart ...string) (any, error) {
+	t.Helper()
+	r := pushRun()
+	r.Pipeline.AdditionalVariables, r.Pipeline.RestartVariables = given, restart
+	got, err := claims(r, "a", time.Now(), time.Now())
+	if err != nil {
+		return nil, err
+	}
+	for _, value := range got {
+		assert.NotContains(t, fmt.Sprint(value), "the-value", "no value is ever in the token")
+	}
+	return got["caller_variables"], nil
+}
+
+// A rule accepts an exact set of names, so each set has one text and no two
+// sets share one.
+func TestClaims_CallerVariablesAreTheSortedNames(t *testing.T) {
+	const v = "the-value"
+	for want, got := range map[string]func() (any, error){
+		"none":  func() (any, error) { return variablesClaim(t, nil) },
+		"A":     func() (any, error) { return variablesClaim(t, map[string]string{"A": v}) },
+		"A,B,C": func() (any, error) { return variablesClaim(t, map[string]string{"C": v, "A": v}, "B", "A") },
+		"B":     func() (any, error) { return variablesClaim(t, nil, "B") },
+		"AB":    func() (any, error) { return variablesClaim(t, map[string]string{"AB": v}) },
+		"A,B":   func() (any, error) { return variablesClaim(t, map[string]string{"A": v, "B": v}) },
+		"NONE":  func() (any, error) { return variablesClaim(t, map[string]string{"NONE": v}) },
+	} {
+		for range 20 { // map order differs between runs
+			text, err := got()
+			require.NoError(t, err)
+			assert.Equal(t, want, text)
+		}
+	}
+}
+
+func TestClaims_AnAmbiguousVariableNameIsAnError(t *testing.T) {
+	for _, name := range []string{"none", "A,B", "", "BASH_ENV"} {
+		_, err := variablesClaim(t, map[string]string{name: "the-value"})
+		require.Error(t, err, name)
+		assert.NotContains(t, err.Error(), "the-value")
+		_, err = variablesClaim(t, nil, name)
+		assert.Error(t, err, name)
+	}
 }

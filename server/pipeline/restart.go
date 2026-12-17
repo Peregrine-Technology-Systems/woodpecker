@@ -18,6 +18,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/rs/zerolog/log"
 
@@ -74,7 +76,7 @@ func Restart(ctx context.Context, store store.Store, lastPipeline *model.Pipelin
 
 	newPipeline := createNewOutOfOld(lastPipeline)
 	newPipeline.Parent = lastPipeline.Number
-	newPipeline.RestartVariables = len(envs) > 0 // [pts] #456
+	newPipeline.RestartVariables = slices.Sorted(maps.Keys(envs)) // [pts] #456
 
 	err = store.CreatePipeline(newPipeline)
 	if err != nil {

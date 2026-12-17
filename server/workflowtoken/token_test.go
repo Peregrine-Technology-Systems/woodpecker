@@ -134,15 +134,23 @@ func TestAdd_AnyFaultIsAnErrorAndChangesNothing(t *testing.T) {
 		"key is not PKCS8": func(i *Issuer) {
 			i.keyFile = writeFile(t, string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("x")})))
 		},
-		"key is RSA":        func(i *Issuer) { i.keyFile = writeFile(t, pemKey(t, rsaKey)) },
-		"no audience":       func(i *Issuer) { i.audiences = nil },
-		"audiences collide": func(i *Issuer) { i.audiences = []string{"a-b", "a.b"} },
+		"key is RSA":             func(i *Issuer) { i.keyFile = writeFile(t, pemKey(t, rsaKey)) },
+		"no audience":            func(i *Issuer) { i.audiences = nil },
+		"key readable by others": func(i *Issuer) { require.NoError(t, os.Chmod(i.keyFile, 0o604)) },
+		"key readable by group":  func(i *Issuer) { require.NoError(t, os.Chmod(i.keyFile, 0o640)) },
+		"an ambiguous variable":  nil,
+		"audiences collide":      func(i *Issuer) { i.audiences = []string{"a-b", "a.b"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			i, _ := testIssuer(t)
-			breakIt(i)
+			run := pushRun()
+			if breakIt == nil {
+				run.Pipeline.AdditionalVariables = map[string]string{"none": "1"}
+			} else {
+				breakIt(i)
+			}
 			w := work()
-			require.Error(t, i.Add(w, pushRun()))
+			require.Error(t, i.Add(w, run))
 			assert.Equal(t, work(), w)
 		})
 	}

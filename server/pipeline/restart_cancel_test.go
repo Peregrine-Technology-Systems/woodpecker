@@ -150,23 +150,24 @@ func TestRestart_TheNewRunDoesNotInheritTheCancel(t *testing.T) {
 }
 
 // #456: a restart's variables are not part of the run's record, so the record
-// says that there were some. It says so only for the restart that had them.
-func TestRestart_RecordsThatTheCallerAddedVariables(t *testing.T) {
+// keeps their names, for that restart alone, and never a value.
+func TestRestart_RecordsTheNamesOfItsOwnVariables(t *testing.T) {
 	startable(t, nil)
 	s := realRestartStore(t)
 	user, repo, old := seedCancelled(t, s, restartYAML)
+	restart := func(from *model.Pipeline, variables map[string]string) *model.Pipeline {
+		got, err := Restart(context.Background(), s, from, user, repo, variables)
+		require.NoError(t, err)
+		stored, err := s.GetPipeline(got.ID)
+		require.NoError(t, err)
+		return stored
+	}
 
-	with, err := Restart(context.Background(), s, old, user, repo, map[string]string{"A": "1"})
-	require.NoError(t, err)
-	stored, err := s.GetPipeline(with.ID)
-	require.NoError(t, err)
-	assert.True(t, stored.RestartVariables)
-
-	without, err := Restart(context.Background(), s, stored, user, repo, map[string]string{})
-	require.NoError(t, err)
-	stored, err = s.GetPipeline(without.ID)
-	require.NoError(t, err)
-	assert.False(t, stored.RestartVariables, "the second restart passed none")
+	first := restart(old, map[string]string{"B": "the-value", "A": "the-value"})
+	assert.Equal(t, []string{"A", "B"}, first.RestartVariables)
+	second := restart(first, map[string]string{"C": "1"})
+	assert.Equal(t, []string{"C"}, second.RestartVariables, "only its own")
+	assert.Empty(t, restart(second, nil).RestartVariables)
 }
 
 // #36: with no linked config, the files fetched from the forge are saved and

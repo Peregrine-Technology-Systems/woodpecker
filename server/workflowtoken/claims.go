@@ -15,6 +15,9 @@
 package workflowtoken
 
 import (
+	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +27,8 @@ import (
 
 	"go.woodpecker-ci.org/woodpecker/v3/server/model"
 )
+
+const noVariables = "none"
 
 // Run is the workflow a token speaks for, read from the server's own records.
 type Run struct {
@@ -37,7 +42,11 @@ type Run struct {
 // verifiers copy them into access records that take only strings. A claim with
 // no value is left out, so a rule that needs it refuses instead of matching
 // an empty one.
-func claims(r Run, audience string, from, until time.Time) jwt.MapClaims {
+func claims(r Run, audience string, from, until time.Time) (jwt.MapClaims, error) {
+	variables, err := callerVariables(r.Pipeline)
+	if err != nil {
+		return nil, err
+	}
 	repoID := strconv.FormatInt(r.Repo.ID, 10)
 	ref, branch := refAndBranch(r.Pipeline)
 	c := jwt.MapClaims{
@@ -54,7 +63,7 @@ func claims(r Run, audience string, from, until time.Time) jwt.MapClaims {
 		"branch":           branch,
 		"commit":           r.Pipeline.Commit,
 		"from_fork":        strconv.FormatBool(r.Pipeline.FromFork),
-		"caller_variables": strconv.FormatBool(len(r.Pipeline.AdditionalVariables) > 0 || r.Pipeline.RestartVariables),
+		"caller_variables": variables,
 		"pipeline":         strconv.FormatInt(r.Pipeline.Number, 10),
 		"workflow_id":      strconv.FormatInt(r.Workflow.ID, 10),
 		"workflow":         r.Workflow.Name,
@@ -63,7 +72,31 @@ func claims(r Run, audience string, from, until time.Time) jwt.MapClaims {
 			c[name] = value
 		}
 	}
-	return c
+	return c, nil
+}
+
+// callerVariables returns the names of the variables the caller gave the run,
+// sorted and joined with a comma, or "none". A verifier accepts an exact text,
+// so a name that could make two sets read the same is an error.
+func callerVariables(p *model.Pipeline) (string, error) {
+	given := maps.Clone(p.AdditionalVariables)
+	if given == nil {
+		given = map[string]string{}
+	}
+	for _, name := range p.RestartVariables {
+		given[name] = ""
+	}
+	if len(given) == 0 {
+		return noVariables, nil
+	}
+	if _, ok := given[noVariables]; ok {
+		return "", fmt.Errorf("a variable named %q would read as no variables", noVariables)
+	}
+	// Plain names only, so never one with a comma in it.
+	if err := model.CheckVariableNames(given); err != nil {
+		return "", err
+	}
+	return strings.Join(slices.Sorted(maps.Keys(given)), ","), nil
 }
 
 // refAndBranch returns the full ref and the branch, each empty where the

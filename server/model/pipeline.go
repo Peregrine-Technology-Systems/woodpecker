@@ -72,9 +72,9 @@ type Pipeline struct {
 	KillReason string `json:"kill_reason,omitempty" xorm:"varchar(64) 'kill_reason'"`
 	KilledAt   int64  `json:"killed_at,omitempty"   xorm:"INDEX 'killed_at'"`
 
-	// [pts] #456: RestartVariables records that a restart was given variables.
-	// They are not stored themselves, unlike AdditionalVariables.
-	RestartVariables bool `json:"restart_variables,omitempty" xorm:"restart_variables"`
+	// [pts] #456: RestartVariables are the names of the variables a restart was
+	// given. Unlike AdditionalVariables, their values are not stored.
+	RestartVariables []string `json:"restart_variables,omitempty" xorm:"json 'restart_variables'"`
 
 	// [pts] #447: SatisfiedClaims are the config service's claims that an earlier
 	// pipeline (by number) already ran a workflow (by name) on this tree. They

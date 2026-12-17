@@ -90,7 +90,11 @@ func (i *Issuer) Add(w *rpc.Workflow, r Run) error {
 		if _, ok := tokens[name]; ok {
 			return fmt.Errorf("two audiences share the variable %s", name)
 		}
-		if tokens[name], err = jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims(r, audience, now, now.Add(life))).SignedString(key); err != nil {
+		c, err := claims(r, audience, now, now.Add(life))
+		if err != nil {
+			return err
+		}
+		if tokens[name], err = jwt.NewWithClaims(jwt.SigningMethodEdDSA, c).SignedString(key); err != nil {
 			return err
 		}
 	}
@@ -99,6 +103,13 @@ func (i *Issuer) Add(w *rpc.Workflow, r Run) error {
 }
 
 func (i *Issuer) key() (crypto.PrivateKey, error) {
+	info, err := os.Stat(i.keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the signing key: %w", err)
+	}
+	if mode := info.Mode().Perm(); mode&0o077 != 0 {
+		return nil, fmt.Errorf("the signing key file is open to others on this host (mode %04o); it must be 0600 or stricter", mode)
+	}
 	raw, err := os.ReadFile(i.keyFile)
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the signing key: %w", err)
