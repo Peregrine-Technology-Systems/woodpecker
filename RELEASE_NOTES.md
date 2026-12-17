@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- feat!: the server needs a gRPC secret of its own (a fork change). Set `WOODPECKER_GRPC_SECRET` or `WOODPECKER_GRPC_SECRET_FILE` to a long random value **before upgrading**, for example from `openssl rand -hex 32`. Without one the server stops at once and says so. Agents need no change; those on gRPC sign in again after the restart.
 - feat: a workflow token says when the commit of a tag, release or deployment run is on `main` (#460; follows #456). Their ref can't show it.
   - **How:** when an agent picks such a workflow up, the server asks GitHub whether the branch `refs/heads/main` contains the commit. If it does, the token carries `commit_on_main: "true"`.
   - **Never "false":** if the commit isn't on `main`, the repo has no `main`, or GitHub doesn't clearly answer within 5 seconds, the claim is left out and the log says so. The workflow still runs.

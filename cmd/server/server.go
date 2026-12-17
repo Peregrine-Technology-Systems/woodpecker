@@ -67,6 +67,10 @@ func run(ctx context.Context, c *cli.Command) error {
 	}
 	log.Info().Strs("extra_tiers", extraTiers).Strs("accepted_tiers", pipeline.AcceptedTiers()).Msg("tier set")
 
+	if err := checkGRPCSecret(c); err != nil {
+		return err
+	}
+
 	ctx, ctxCancel := context.WithCancelCause(ctx)
 	stopServerFunc = func(err error) {
 		if err != nil {
