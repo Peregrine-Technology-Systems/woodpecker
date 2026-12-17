@@ -98,7 +98,14 @@ func (i *Issuer) Add(w *rpc.Workflow, r Run) error {
 			return err
 		}
 	}
-	attach(w.Config, tokens)
+	for name, value := range tokens {
+		w.Config.Secrets = append(w.Config.Secrets, &backend.Secret{Name: name, Value: value})
+		setVariable(w.Config, name, value)
+	}
+	if r.CommitOnMain != "" {
+		// For messages only. A verifier trusts the claim, not this.
+		setVariable(w.Config, "CI_COMMIT_ON_MAIN", string(r.CommitOnMain))
+	}
 	return nil
 }
 
@@ -121,16 +128,14 @@ func (i *Issuer) key() (crypto.PrivateKey, error) {
 	return key, nil
 }
 
-func attach(c *backend.Config, tokens map[string]string) {
-	for name, value := range tokens {
-		c.Secrets = append(c.Secrets, &backend.Secret{Name: name, Value: value})
-		for _, stage := range c.Stages {
-			for _, step := range stage.Steps {
-				if step.Environment == nil {
-					step.Environment = map[string]string{}
-				}
-				step.Environment[name] = value
+// setVariable sets a variable for every step.
+func setVariable(c *backend.Config, name, value string) {
+	for _, stage := range c.Stages {
+		for _, step := range stage.Steps {
+			if step.Environment == nil {
+				step.Environment = map[string]string{}
 			}
+			step.Environment[name] = value
 		}
 	}
 }
