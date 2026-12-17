@@ -30,6 +30,7 @@ import (
 	"github.com/rs/zerolog/log"
 	grpcMetadata "google.golang.org/grpc/metadata"
 
+	pipelineConsts "go.woodpecker-ci.org/woodpecker/v3/pipeline"
 	"go.woodpecker-ci.org/woodpecker/v3/rpc"
 	"go.woodpecker-ci.org/woodpecker/v3/server"
 	"go.woodpecker-ci.org/woodpecker/v3/server/forge"
@@ -39,6 +40,7 @@ import (
 	"go.woodpecker-ci.org/woodpecker/v3/server/plugin"
 	"go.woodpecker-ci.org/woodpecker/v3/server/pubsub"
 	"go.woodpecker-ci.org/woodpecker/v3/server/queue"
+	"go.woodpecker-ci.org/woodpecker/v3/server/reservedagent"
 	"go.woodpecker-ci.org/woodpecker/v3/server/store"
 	"go.woodpecker-ci.org/woodpecker/v3/server/workflowtoken"
 )
@@ -71,6 +73,8 @@ type RPC struct {
 	preemptRequeuesMu sync.Mutex
 	// workflowTokens signs a workflow's tokens at pickup (#456); nil is off.
 	workflowTokens *workflowtoken.Issuer
+	// reserved says which agents take only listed work (#463); nil is none.
+	reserved *reservedagent.Rules
 }
 
 // Next blocks until it provides the next workflow to execute.
@@ -142,6 +146,9 @@ func (s *RPC) Next(c context.Context, agentFilter rpc.Filter) (*rpc.Workflow, er
 		}
 	}
 
+	agentLabel := agentFilter.Labels[pipelineConsts.LabelFilterBackend]
+	filterFn = s.onlyAskedFor(agentLabel, filterFn)
+
 	for {
 		// poll blocks until a task is available or the context is canceled / worker is kicked
 		task, err := s.queue.Poll(c, agent.ID, filterFn)
@@ -150,6 +157,10 @@ func (s *RPC) Next(c context.Context, agentFilter rpc.Filter) (*rpc.Workflow, er
 		}
 
 		if task.ShouldRun() {
+			if err := s.checkReserved(agentLabel, task); err != nil {
+				s.refuseReserved(c, agentLabel, task, err)
+				continue
+			}
 			// #268: observe-only defense-in-depth behind #266. If a spot agent is
 			// claiming a deploy-class task, the submit-time tier rewrite was
 			// bypassed — emit a bus telemetry signal (does not refuse the task).

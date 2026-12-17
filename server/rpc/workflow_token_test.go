@@ -21,6 +21,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -58,6 +59,8 @@ type tokenServer struct {
 	keyFile string
 	repos   string
 	event   model.WebhookEvent // of the pipelines push queues; a push if empty
+	// what push adds to the task and the pipeline (#463)
+	labels, variables map[string]string
 }
 
 func newTokenServer(t *testing.T) *tokenServer {
@@ -104,7 +107,7 @@ func (ts *tokenServer) push(t *testing.T) (*model.Pipeline, *model.Workflow, []b
 	if event == "" {
 		event = model.EventPush
 	}
-	pl := &model.Pipeline{RepoID: ts.repo.ID, Status: model.StatusPending, Event: event, Branch: "main", Ref: "refs/heads/main", Commit: "abc"}
+	pl := &model.Pipeline{RepoID: ts.repo.ID, Status: model.StatusPending, Event: event, Branch: "main", Ref: "refs/heads/main", Commit: "abc", AdditionalVariables: ts.variables}
 	require.NoError(t, ts.store.CreatePipeline(pl))
 	step := &model.Step{PipelineID: pl.ID, PPID: 1, PID: 2, UUID: "s" + strconv.FormatInt(pl.ID, 10), Name: "s", State: model.StatusPending, Failure: model.FailureFail}
 	wf := &model.Workflow{PipelineID: pl.ID, PID: 1, Name: "deploy", State: model.StatusPending, Children: []*model.Step{step}}
@@ -113,7 +116,7 @@ func (ts *tokenServer) push(t *testing.T) (*model.Pipeline, *model.Workflow, []b
 	config := &backend.Config{Stages: []*backend.Stage{{Steps: []*backend.Step{{Name: "s", Environment: map[string]string{"X": "1"}}}}}}
 	data, err := json.Marshal(rpc.Workflow{ID: id, Config: config, Timeout: 30})
 	require.NoError(t, err)
-	task := &model.Task{ID: id, PipelineID: pl.ID, RepoID: ts.repo.ID, Data: data}
+	task := &model.Task{ID: id, PipelineID: pl.ID, RepoID: ts.repo.ID, Data: data, Labels: maps.Clone(ts.labels)}
 	require.NoError(t, task.ApplyLabelsFromRepo(ts.repo))
 	require.NoError(t, ts.queue.PushAtOnce(context.Background(), []*model.Task{task}))
 	payload, err := json.Marshal(config)
