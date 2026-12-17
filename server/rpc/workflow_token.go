@@ -31,7 +31,7 @@ import (
 // addWorkflowToken signs the workflow's tokens if its repo is listed (#456).
 // What the token says comes from the database, never from the task's config,
 // which carries values a repo can set.
-func (s *RPC) addWorkflowToken(task *model.Task, w *rpc.Workflow) error {
+func (s *RPC) addWorkflowToken(c context.Context, task *model.Task, w *rpc.Workflow) error {
 	if !s.workflowTokens.Enabled(task.RepoID) {
 		return nil
 	}
@@ -53,6 +53,7 @@ func (s *RPC) addWorkflowToken(task *model.Task, w *rpc.Workflow) error {
 	if run.Repo, err = s.store.GetRepo(task.RepoID); err != nil {
 		return err
 	}
+	run.CommitOnMain = s.commitOnMain(c, run)
 	return s.workflowTokens.Add(w, run)
 }
 

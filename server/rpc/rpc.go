@@ -158,7 +158,7 @@ func (s *RPC) Next(c context.Context, agentFilter rpc.Filter) (*rpc.Workflow, er
 			if err := json.Unmarshal(task.Data, workflow); err != nil {
 				return workflow, err
 			}
-			if err := s.addWorkflowToken(task, workflow); err != nil {
+			if err := s.addWorkflowToken(c, task, workflow); err != nil {
 				s.failUnsigned(c, task, err)
 				continue
 			}

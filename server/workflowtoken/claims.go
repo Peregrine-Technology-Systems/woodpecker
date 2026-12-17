@@ -36,6 +36,8 @@ type Run struct {
 	Repo     *model.Repo
 	Pipeline *model.Pipeline
 	Workflow *model.Workflow
+	// CommitOnMain is whether the forge showed the commit to be on main.
+	CommitOnMain bool
 }
 
 // claims says who the run is. Every custom claim is a string, because
@@ -71,6 +73,9 @@ func claims(r Run, audience string, from, until time.Time) (jwt.MapClaims, error
 		if value != "" {
 			c[name] = value
 		}
+	}
+	if r.CommitOnMain {
+		c["commit_on_main"] = "true"
 	}
 	return c, nil
 }

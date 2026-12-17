@@ -57,6 +57,7 @@ type tokenServer struct {
 	pub     ed25519.PublicKey
 	keyFile string
 	repos   string
+	event   model.WebhookEvent // of the pipelines push queues; a push if empty
 }
 
 func newTokenServer(t *testing.T) *tokenServer {
@@ -99,7 +100,11 @@ func newTokenServer(t *testing.T) *tokenServer {
 // push queues one workflow of a push to main and returns it with its payload.
 func (ts *tokenServer) push(t *testing.T) (*model.Pipeline, *model.Workflow, []byte) {
 	t.Helper()
-	pl := &model.Pipeline{RepoID: ts.repo.ID, Status: model.StatusPending, Event: model.EventPush, Branch: "main", Ref: "refs/heads/main", Commit: "abc"}
+	event := ts.event
+	if event == "" {
+		event = model.EventPush
+	}
+	pl := &model.Pipeline{RepoID: ts.repo.ID, Status: model.StatusPending, Event: event, Branch: "main", Ref: "refs/heads/main", Commit: "abc"}
 	require.NoError(t, ts.store.CreatePipeline(pl))
 	step := &model.Step{PipelineID: pl.ID, PPID: 1, PID: 2, UUID: "s" + strconv.FormatInt(pl.ID, 10), Name: "s", State: model.StatusPending, Failure: model.FailureFail}
 	wf := &model.Workflow{PipelineID: pl.ID, PID: 1, Name: "deploy", State: model.StatusPending, Children: []*model.Step{step}}
@@ -205,17 +210,17 @@ func TestNext_TaskForAnotherReposPipelineIsRefused(t *testing.T) {
 	_, wf, _ := ts.push(t)
 	task := &model.Task{ID: strconv.FormatInt(wf.ID, 10), RepoID: ts.repo.ID + 1}
 	require.NoError(t, os.WriteFile(ts.repos, []byte(strconv.FormatInt(task.RepoID, 10)), 0o600))
-	assert.ErrorContains(t, ts.rpc.addWorkflowToken(task, &rpc.Workflow{}), "belongs to repo")
+	assert.ErrorContains(t, ts.rpc.addWorkflowToken(t.Context(), task, &rpc.Workflow{}), "belongs to repo")
 }
 
 func TestAddWorkflowToken_UnreadableRecordsAreErrors(t *testing.T) {
 	ts := newTokenServer(t)
-	assert.Error(t, ts.rpc.addWorkflowToken(&model.Task{ID: "x", RepoID: ts.repo.ID}, &rpc.Workflow{}))
-	assert.Error(t, ts.rpc.addWorkflowToken(&model.Task{ID: "12345", RepoID: ts.repo.ID}, &rpc.Workflow{}))
+	assert.Error(t, ts.rpc.addWorkflowToken(t.Context(), &model.Task{ID: "x", RepoID: ts.repo.ID}, &rpc.Workflow{}))
+	assert.Error(t, ts.rpc.addWorkflowToken(t.Context(), &model.Task{ID: "12345", RepoID: ts.repo.ID}, &rpc.Workflow{}))
 
 	orphan := &model.Workflow{PipelineID: 777, PID: 1, Name: "w"}
 	require.NoError(t, ts.store.WorkflowsCreate([]*model.Workflow{orphan}))
-	assert.Error(t, ts.rpc.addWorkflowToken(&model.Task{ID: strconv.FormatInt(orphan.ID, 10), RepoID: ts.repo.ID}, &rpc.Workflow{}))
+	assert.Error(t, ts.rpc.addWorkflowToken(t.Context(), &model.Task{ID: strconv.FormatInt(orphan.ID, 10), RepoID: ts.repo.ID}, &rpc.Workflow{}))
 }
 
 // Nothing can be recorded for a workflow the server does not know, but it must
