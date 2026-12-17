@@ -3,7 +3,7 @@
 ## Unreleased
 
 - feat: a workflow token says when the commit of a tag, release or deployment run is on `main` (#460; follows #456). Their ref can't show it.
-  - **How:** when an agent picks such a workflow up, the server asks GitHub whether `main` contains the commit. If it does, the token carries `commit_on_main: "true"`.
+  - **How:** when an agent picks such a workflow up, the server asks GitHub whether the branch `refs/heads/main` contains the commit. If it does, the token carries `commit_on_main: "true"`.
   - **Never "false":** if the commit isn't on `main`, the repo has no `main`, or GitHub doesn't clearly answer within 5 seconds, the claim is left out and the log says so. The workflow still runs.
   - **Telling them apart:** each step also gets `CI_COMMIT_ON_MAIN`, which is `true`, `false` or `unknown` (GitHub didn't clearly answer). It is for messages only; a service must trust the claim, not this.
   - **Scope:** only repos that get tokens, and no other kind of run. `main` is fixed, because many repos release from `main` while their default branch is another one.

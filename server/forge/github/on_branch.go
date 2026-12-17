@@ -26,7 +26,8 @@ import (
 )
 
 // CommitOnBranch reports whether the branch contains the commit ([pts] #460).
-// An answer GitHub does not clearly give is an error, never a yes.
+// It asks for the branch by its full ref. An answer GitHub does not clearly
+// give is an error, never a yes.
 func (c *client) CommitOnBranch(ctx context.Context, u *model.User, r *model.Repo, sha, branch string) (bool, error) {
 	if sha == "" {
 		return false, errors.New("no commit to look for")
@@ -35,7 +36,7 @@ func (c *client) CommitOnBranch(ctx context.Context, u *model.User, r *model.Rep
 	if err != nil {
 		return false, err
 	}
-	comparison, _, err := gh.Repositories.CompareCommits(ctx, r.Owner, r.Name, branch, sha, &github.ListOptions{PerPage: 1})
+	comparison, _, err := gh.Repositories.CompareCommits(ctx, r.Owner, r.Name, "refs/heads/"+branch, sha, &github.ListOptions{PerPage: 1})
 	if err != nil {
 		return false, err
 	}

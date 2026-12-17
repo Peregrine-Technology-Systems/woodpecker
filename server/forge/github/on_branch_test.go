@@ -30,9 +30,9 @@ func TestCommitOnBranch(t *testing.T) {
 	asked := 0
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
-		const prefix = "/api/v3/repos/octocat/Hello-World/compare/main..."
+		const prefix = "/api/v3/repos/octocat/Hello-World/compare/refs%2Fheads%2Fmain..."
 		for _, status := range []string{"identical", "behind", "ahead", "diverged", ""} {
-			if r.URL.Path == prefix+"c-"+status {
+			if r.URL.EscapedPath() == prefix+"c-"+status {
 				fmt.Fprintf(w, `{"status":%q}`, status)
 				return
 			}
