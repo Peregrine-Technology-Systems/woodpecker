@@ -132,8 +132,14 @@ func TestClaims_CommitOnMainIsTrueOrAbsent(t *testing.T) {
 	r := pushRun()
 	got, err := claims(r, "a", time.Now(), time.Now())
 	require.NoError(t, err)
-	assert.NotContains(t, got, "commit_on_main", "never false: a rule that needs it refuses")
-	r.CommitOnMain = true
+	assert.NotContains(t, got, "commit_on_main")
+	for _, answer := range []CommitOnMain{NotOnMain, OnMainUnknown} {
+		r.CommitOnMain = answer
+		got, err = claims(r, "a", time.Now(), time.Now())
+		require.NoError(t, err)
+		assert.NotContains(t, got, "commit_on_main", "never false: a rule that needs it refuses")
+	}
+	r.CommitOnMain = OnMain
 	got, err = claims(r, "a", time.Now(), time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, "true", got["commit_on_main"])

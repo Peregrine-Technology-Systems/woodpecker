@@ -138,8 +138,12 @@ func TestAdd_AnyFaultIsAnErrorAndChangesNothing(t *testing.T) {
 		"no audience":            func(i *Issuer) { i.audiences = nil },
 		"key readable by others": func(i *Issuer) { require.NoError(t, os.Chmod(i.keyFile, 0o604)) },
 		"key readable by group":  func(i *Issuer) { require.NoError(t, os.Chmod(i.keyFile, 0o640)) },
-		"an ambiguous variable":  nil,
-		"audiences collide":      func(i *Issuer) { i.audiences = []string{"a-b", "a.b"} },
+		"key is a directory": func(i *Issuer) {
+			i.keyFile = t.TempDir()
+			require.NoError(t, os.Chmod(i.keyFile, 0o700))
+		},
+		"an ambiguous variable": nil,
+		"audiences collide":     func(i *Issuer) { i.audiences = []string{"a-b", "a.b"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			i, _ := testIssuer(t)

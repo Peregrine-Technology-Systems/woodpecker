@@ -42,21 +42,24 @@ type branchChecker interface {
 
 // commitOnMain reports whether the forge shows the run's commit to be on main
 // ([pts] #460). It asks only for a tag, a release or a deployment, whose ref
-// does not say which branch the commit is on. Any doubt is a no, which leaves
-// the claim out of the token; the workflow still runs.
-func (s *RPC) commitOnMain(c context.Context, run workflowtoken.Run) bool {
+// does not say which branch the commit is on. Only a clear yes puts the claim
+// in the token; the workflow runs in any case.
+func (s *RPC) commitOnMain(c context.Context, run workflowtoken.Run) workflowtoken.CommitOnMain {
 	switch run.Pipeline.Event {
 	case model.EventTag, model.EventRelease, model.EventDeploy:
 	default:
-		return false
+		return ""
 	}
 	on, err := s.askCommitOnMain(c, run)
-	if err != nil || !on {
-		log.Warn().Err(err).Str("repo", run.Repo.FullName).Int64("pipeline", run.Pipeline.Number).Str("commit", run.Pipeline.Commit).
-			Msg("workflow token: the commit is not shown to be on main, so the token does not say it is")
-		return false
+	if err == nil && on {
+		return workflowtoken.OnMain
 	}
-	return true
+	log.Warn().Err(err).Str("repo", run.Repo.FullName).Int64("pipeline", run.Pipeline.Number).Str("commit", run.Pipeline.Commit).
+		Msg("workflow token: the commit is not shown to be on main, so the token does not say it is")
+	if err != nil {
+		return workflowtoken.OnMainUnknown
+	}
+	return workflowtoken.NotOnMain
 }
 
 func (s *RPC) askCommitOnMain(c context.Context, run workflowtoken.Run) (bool, error) {

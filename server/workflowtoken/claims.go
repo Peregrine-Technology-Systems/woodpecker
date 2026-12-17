@@ -32,13 +32,22 @@ const noVariables = "none"
 
 // Run is the workflow a token speaks for, read from the server's own records.
 type Run struct {
-	Issuer   string // the server's own address
-	Repo     *model.Repo
-	Pipeline *model.Pipeline
-	Workflow *model.Workflow
-	// CommitOnMain is whether the forge showed the commit to be on main.
-	CommitOnMain bool
+	Issuer       string // the server's own address
+	Repo         *model.Repo
+	Pipeline     *model.Pipeline
+	Workflow     *model.Workflow
+	CommitOnMain CommitOnMain
 }
+
+// CommitOnMain is the forge's answer to whether main contains the commit. It
+// is empty for a run where the forge was not asked.
+type CommitOnMain string
+
+const (
+	OnMain        CommitOnMain = "true"
+	NotOnMain     CommitOnMain = "false"
+	OnMainUnknown CommitOnMain = "unknown"
+)
 
 // claims says who the run is. Every custom claim is a string, because
 // verifiers copy them into access records that take only strings. A claim with
@@ -74,7 +83,7 @@ func claims(r Run, audience string, from, until time.Time) (jwt.MapClaims, error
 			c[name] = value
 		}
 	}
-	if r.CommitOnMain {
+	if r.CommitOnMain == OnMain {
 		c["commit_on_main"] = "true"
 	}
 	return c, nil

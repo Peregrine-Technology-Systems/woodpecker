@@ -58,8 +58,9 @@ func wireForge(t *testing.T, f forge.Forge, err error) {
 func onMain(context.Context) (bool, error) { return true, nil }
 
 // claimOf runs a pipeline of the given event and reads the claim as its agent
-// receives it. The workflow must run whatever the forge says.
-func claimOf(t *testing.T, ts *tokenServer, event model.WebhookEvent) (string, bool) {
+// receives it, and what the step is told. The workflow must run whatever the
+// forge says.
+func claimOf(t *testing.T, ts *tokenServer, event model.WebhookEvent) (claim string, present bool, told string) {
 	t.Helper()
 	ts.event = event
 	ts.push(t)
@@ -71,13 +72,17 @@ func claimOf(t *testing.T, ts *tokenServer, event model.WebhookEvent) (string, b
 	_, err := jwt.ParseWithClaims(config.Stages[0].Steps[0].Environment["CI_WORKFLOW_TOKEN_SECRET_STORE"], claims,
 		func(*jwt.Token) (any, error) { return ts.pub, nil }, jwt.WithValidMethods([]string{"EdDSA"}))
 	require.NoError(t, err)
+	for _, secret := range config.Secrets {
+		assert.Greater(t, len(secret.Value), 50, "only tokens are masked in logs, not the answer")
+	}
+	told = config.Stages[0].Steps[0].Environment["CI_COMMIT_ON_MAIN"]
 	value, ok := claims["commit_on_main"]
 	if !ok {
-		return "", false
+		return "", false, told
 	}
 	text, isText := value.(string)
 	require.True(t, isText, "a string, like every custom claim")
-	return text, true
+	return text, true, told
 }
 
 func TestNext_CommitOnMain_OnlyWhereTheRefProvesNothing(t *testing.T) {
@@ -89,13 +94,15 @@ func TestNext_CommitOnMain_OnlyWhereTheRefProvesNothing(t *testing.T) {
 			ts := newTokenServer(t)
 			f := &branchForge{MockForge: forge_mocks.NewMockForge(t), answer: onMain}
 			wireForge(t, f, nil)
-			value, present := claimOf(t, ts, event)
+			value, present, told := claimOf(t, ts, event)
 			assert.Equal(t, want, present)
 			if want {
 				assert.Equal(t, "true", value)
+				assert.Equal(t, "true", told)
 				assert.Equal(t, []string{"org/app abc main"}, f.asked, "the commit in the token, against main")
 			} else {
 				assert.Empty(t, f.asked)
+				assert.Empty(t, told)
 			}
 		})
 	}
@@ -106,6 +113,9 @@ func TestNext_CommitOnMain_IsLeftOutWhenNotProven(t *testing.T) {
 	commitOnMainTimeout = 50 * time.Millisecond
 	t.Cleanup(func() { commitOnMainTimeout = prevWait })
 
+	// The step is told which it was, so that a deploy refused because the forge
+	// did not answer is not mistaken for a fault in the release.
+	told := map[string]string{"not on main": "false", "the forge fails": "unknown", "the forge is slow": "unknown"}
 	for name, answer := range map[string]func(context.Context) (bool, error){
 		"not on main":     func(context.Context) (bool, error) { return false, nil },
 		"the forge fails": func(context.Context) (bool, error) { return true, errors.New("502") },
@@ -119,29 +129,33 @@ func TestNext_CommitOnMain_IsLeftOutWhenNotProven(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ts := newTokenServer(t)
 			wireForge(t, &branchForge{MockForge: forge_mocks.NewMockForge(t), answer: answer}, nil)
-			_, present := claimOf(t, ts, model.EventTag)
+			_, present, got := claimOf(t, ts, model.EventTag)
 			assert.False(t, present)
+			assert.Equal(t, told[name], got)
 		})
 	}
 	t.Run("a forge that cannot say", func(t *testing.T) {
 		ts := newTokenServer(t)
 		wireForge(t, forge_mocks.NewMockForge(t), nil)
-		_, present := claimOf(t, ts, model.EventTag)
+		_, present, got := claimOf(t, ts, model.EventTag)
 		assert.False(t, present)
+		assert.Equal(t, "unknown", got)
 	})
 	t.Run("no forge", func(t *testing.T) {
 		ts := newTokenServer(t)
 		wireForge(t, nil, errors.New("no forge"))
-		_, present := claimOf(t, ts, model.EventTag)
+		_, present, got := claimOf(t, ts, model.EventTag)
 		assert.False(t, present)
+		assert.Equal(t, "unknown", got)
 	})
 	t.Run("no owner to ask as", func(t *testing.T) {
 		ts := newTokenServer(t)
 		wireForge(t, &branchForge{MockForge: forge_mocks.NewMockForge(t), answer: onMain}, nil)
 		ts.repo.UserID = 999
 		require.NoError(t, ts.store.UpdateRepo(ts.repo))
-		_, present := claimOf(t, ts, model.EventTag)
+		_, present, got := claimOf(t, ts, model.EventTag)
 		assert.False(t, present)
+		assert.Equal(t, "unknown", got)
 	})
 }
 
