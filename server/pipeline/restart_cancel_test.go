@@ -149,6 +149,26 @@ func TestRestart_TheNewRunDoesNotInheritTheCancel(t *testing.T) {
 	assert.Equal(t, "ops", kept.CancelInfo.CanceledByUser, "the old run keeps its record")
 }
 
+// #456: a restart's variables are not part of the run's record, so the record
+// says that there were some. It says so only for the restart that had them.
+func TestRestart_RecordsThatTheCallerAddedVariables(t *testing.T) {
+	startable(t, nil)
+	s := realRestartStore(t)
+	user, repo, old := seedCancelled(t, s, restartYAML)
+
+	with, err := Restart(context.Background(), s, old, user, repo, map[string]string{"A": "1"})
+	require.NoError(t, err)
+	stored, err := s.GetPipeline(with.ID)
+	require.NoError(t, err)
+	assert.True(t, stored.RestartVariables)
+
+	without, err := Restart(context.Background(), s, stored, user, repo, map[string]string{})
+	require.NoError(t, err)
+	stored, err = s.GetPipeline(without.ID)
+	require.NoError(t, err)
+	assert.False(t, stored.RestartVariables, "the second restart passed none")
+}
+
 // #36: with no linked config, the files fetched from the forge are saved and
 // linked to the new run.
 func TestRestart_LinksRecoveredConfigs(t *testing.T) {

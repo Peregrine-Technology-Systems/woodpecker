@@ -69,6 +69,7 @@ func Restart(ctx context.Context, store store.Store, lastPipeline *model.Pipelin
 
 	newPipeline := createNewOutOfOld(lastPipeline)
 	newPipeline.Parent = lastPipeline.Number
+	newPipeline.RestartVariables = len(envs) > 0 // [pts] #456
 
 	err = store.CreatePipeline(newPipeline)
 	if err != nil {

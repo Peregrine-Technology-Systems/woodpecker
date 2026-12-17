@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- feat: the server can sign a short-lived token for each workflow, so another service can check which repo and run is asking (#456; a fork addition). It is off unless configured, and then on only for listed repos.
+  - **How:** when an agent picks a workflow up, the server signs one JWT per audience (EdDSA only) and gives it to every step as `CI_WORKFLOW_TOKEN_<AUDIENCE>`. It lasts as long as the workflow's timeout, is masked in logs by the agent's existing masking, and is never stored. Agents need no new version.
+  - **Config:** `WOODPECKER_WORKFLOW_TOKEN_KEY_FILE` (an Ed25519 key, PKCS #8 PEM), `WOODPECKER_WORKFLOW_TOKEN_REPOS_FILE` (repo IDs, one per line) and `WOODPECKER_WORKFLOW_TOKEN_AUDIENCES` (comma-separated). Both files are read at each pickup, so listing a repo or replacing the key needs no restart.
+  - **Faults:** a listed repo's workflow fails if its token can't be signed. Every other repo is unchanged, also when the key is broken or missing.
+  - **Claims:** custom claims are strings, and one the server can't vouch for is left out. A new pipeline field, `restart_variables`, records that a restart was given variables, for the `caller_variables` claim.
+  - **Tests:** one reads the token as an agent receives it and checks every claim with the public key alone. Others check that an unlisted repo is unchanged with a broken key, and that a listed one ends in failure, not skipped. Test keys are generated, never written out.
 - test: the restart test for unrenewed restored work no longer flakes under CPU load (#445). The server writes the workflow first and the pipeline after it, and the test waited on the workflow, then checked the pipeline, so it could read between the two writes. It now waits for the pipeline. Under load it failed 3 of 19 package runs before and 0 of 60 after. Test-only; the server is unchanged.
 - fix: a GitHub push now strips only the leading `refs/heads/` from its ref to get the branch name (#453). It used to remove every `refs/heads/` in the ref, so the branches `a/refs/heads/x` and `a/x` both became `a/x`, and the #451 same-branch check could treat two branches as one. The same fix applies to a tag's base branch. Found in the infrastructure team's review; both tests failed before the change.
 - fix: a "satisfied" claim from the config extension must also come from a push to the same branch (#451). This came from the infrastructure team's security review.

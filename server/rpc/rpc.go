@@ -40,6 +40,7 @@ import (
 	"go.woodpecker-ci.org/woodpecker/v3/server/pubsub"
 	"go.woodpecker-ci.org/woodpecker/v3/server/queue"
 	"go.woodpecker-ci.org/woodpecker/v3/server/store"
+	"go.woodpecker-ci.org/woodpecker/v3/server/workflowtoken"
 )
 
 // updateAgentLastWorkDelay the delay before the LastWork info should be updated.
@@ -68,6 +69,8 @@ type RPC struct {
 	// extra requeues of an idempotent workflow). Guarded by preemptRequeuesMu.
 	preemptRequeues   map[int64]int
 	preemptRequeuesMu sync.Mutex
+	// workflowTokens signs a workflow's tokens at pickup (#456); nil is off.
+	workflowTokens *workflowtoken.Issuer
 }
 
 // Next blocks until it provides the next workflow to execute.
@@ -152,8 +155,14 @@ func (s *RPC) Next(c context.Context, agentFilter rpc.Filter) (*rpc.Workflow, er
 			// bypassed — emit a bus telemetry signal (does not refuse the task).
 			s.emitTierBypassIfSpotDeploy(agent, task)
 			workflow := new(rpc.Workflow)
-			err = json.Unmarshal(task.Data, workflow)
-			return workflow, err
+			if err := json.Unmarshal(task.Data, workflow); err != nil {
+				return workflow, err
+			}
+			if err := s.addWorkflowToken(task, workflow); err != nil {
+				s.failUnsigned(c, task, err)
+				continue
+			}
+			return workflow, nil
 		}
 
 		log.Debug().Str("task_id", task.ID).Strs("run_on", task.RunOn).Any("dep_status", task.DepStatus).Msg("ShouldRun: false — skipping task (#162)")
