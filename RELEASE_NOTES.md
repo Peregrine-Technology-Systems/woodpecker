@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- fix: the server checks the names of the variables a run is given, and refuses the run if one isn't allowed (#458; a fork addition). Before, any name was accepted.
+  - **Not allowed:** the server's own `CI_*` names; `BASH_ENV`, `BASHOPTS`, `ENV`, `PATH`, `PS4`, `SHELLOPTS`; `LD_*`, `DYLD_*`, `GIT_*`, `PYTHON*`; `NODE_OPTIONS`, `NODE_PATH`, `PERL5DB`, `PERL5LIB`, `PERL5OPT`, `RUBYLIB`, `RUBYOPT`; and any name that isn't letters, digits and `_`, or that starts with a digit.
+  - **Never quiet:** a run started by hand or restarted gets a 400 that names the variable, and no run is created. A scheduled run is recorded as an error, and a schedule with such a name can't be saved. No value is shown.
+  - **Who it affects:** callers that pass a `CI_*` name of their own must rename it. Variables set in a pipeline's own YAML, and by the agent, are not checked.
+  - **Tests:** they failed before the change, and removing each check fails a test.
 - test: the restart test for unrenewed restored work no longer flakes under CPU load (#445). The server writes the workflow first and the pipeline after it, and the test waited on the workflow, then checked the pipeline, so it could read between the two writes. It now waits for the pipeline. Under load it failed 3 of 19 package runs before and 0 of 60 after. Test-only; the server is unchanged.
 - fix: a GitHub push now strips only the leading `refs/heads/` from its ref to get the branch name (#453). It used to remove every `refs/heads/` in the ref, so the branches `a/refs/heads/x` and `a/x` both became `a/x`, and the #451 same-branch check could treat two branches as one. The same fix applies to a tag's base branch. Found in the infrastructure team's review; both tests failed before the change.
 - fix: a "satisfied" claim from the config extension must also come from a push to the same branch (#451). This came from the infrastructure team's security review.

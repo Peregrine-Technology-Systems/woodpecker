@@ -65,6 +65,12 @@ func CreatePipeline(c *gin.Context) {
 		return
 	}
 
+	// [pts] #458: answer the caller now instead of recording a failed run.
+	if err := model.CheckVariableNames(opts.Variables); err != nil {
+		c.String(http.StatusBadRequest, "%s", err)
+		return
+	}
+
 	user := session.User(c)
 
 	lastCommit, err := _forge.BranchHead(c, user, repo, opts.Branch)
