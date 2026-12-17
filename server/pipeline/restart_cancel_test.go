@@ -149,6 +149,27 @@ func TestRestart_TheNewRunDoesNotInheritTheCancel(t *testing.T) {
 	assert.Equal(t, "ops", kept.CancelInfo.CanceledByUser, "the old run keeps its record")
 }
 
+// #456: a restart's variables are not part of the run's record, so the record
+// keeps their names, for that restart alone, and never a value.
+func TestRestart_RecordsTheNamesOfItsOwnVariables(t *testing.T) {
+	startable(t, nil)
+	s := realRestartStore(t)
+	user, repo, old := seedCancelled(t, s, restartYAML)
+	restart := func(from *model.Pipeline, variables map[string]string) *model.Pipeline {
+		got, err := Restart(context.Background(), s, from, user, repo, variables)
+		require.NoError(t, err)
+		stored, err := s.GetPipeline(got.ID)
+		require.NoError(t, err)
+		return stored
+	}
+
+	first := restart(old, map[string]string{"B": "the-value", "A": "the-value"})
+	assert.Equal(t, []string{"A", "B"}, first.RestartVariables)
+	second := restart(first, map[string]string{"C": "1"})
+	assert.Equal(t, []string{"C"}, second.RestartVariables, "only its own")
+	assert.Empty(t, restart(second, nil).RestartVariables)
+}
+
 // #36: with no linked config, the files fetched from the forge are saved and
 // linked to the new run.
 func TestRestart_LinksRecoveredConfigs(t *testing.T) {

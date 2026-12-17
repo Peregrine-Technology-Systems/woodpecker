@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- feat: the server can sign a short-lived token for each workflow, so another service can check which repo and run is asking (#456; a fork addition). It is off unless configured, and then on only for listed repos.
+  - **How:** when an agent picks a workflow up, the server signs one JWT per audience (EdDSA only) and gives it to every step as `CI_WORKFLOW_TOKEN_<AUDIENCE>`. It lasts as long as the workflow's timeout, is masked in logs by the agent's existing masking, and is never stored. Agents need no new version.
+  - **Config:** `WOODPECKER_WORKFLOW_TOKEN_KEY_FILE` (an Ed25519 key, PKCS #8 PEM, refused unless only its owner can read it), `WOODPECKER_WORKFLOW_TOKEN_REPOS_FILE` (repo IDs, one per line) and `WOODPECKER_WORKFLOW_TOKEN_AUDIENCES` (comma-separated). Both files are read at each pickup, so listing a repo or replacing the key needs no restart.
+  - **Faults:** a listed repo's workflow fails if its token can't be signed. Every other repo is unchanged, also when the key is broken or missing.
+  - **Claims:** custom claims are strings, and one the server can't vouch for is left out. `caller_variables` is the sorted names of the variables the run was given, joined with commas, or `none`; never a value. A new pipeline field, `restart_variables`, keeps the names a restart was given.
+  - **Tests:** one reads the token as an agent receives it and checks every claim with the public key alone. Others check that an unlisted repo is unchanged with a broken key, and that a listed one ends in failure, not skipped. Test keys are generated, never written out.
 - fix: the server checks the names of the variables a run is given, and refuses the run if one isn't allowed (#458; a fork addition). Before, any name was accepted.
   - **Not allowed:** the server's own `CI_*` names; `BASH_ENV`, `BASHOPTS`, `ENV`, `PATH`, `PS4`, `SHELLOPTS`; `LD_*`, `DYLD_*`, `GIT_*`, `PYTHON*`; `NODE_OPTIONS`, `NODE_PATH`, `PERL5DB`, `PERL5LIB`, `PERL5OPT`, `RUBYLIB`, `RUBYOPT`; and any name that isn't letters, digits and `_`, or that starts with a digit.
   - **Never quiet:** a run started by hand or restarted gets a 400 that names the variable, and no run is created. A scheduled run is recorded as an error, and a schedule with such a name can't be saved. No value is shown.
