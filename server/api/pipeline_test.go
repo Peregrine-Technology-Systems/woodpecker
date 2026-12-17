@@ -318,6 +318,29 @@ func TestCancelPipeline(t *testing.T) {
 func TestCreatePipeline(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
+	// #458: refused before anything is looked up or stored.
+	t.Run("a variable name that is not allowed is a 400", func(t *testing.T) {
+		repo := &model.Repo{ID: 1, UserID: 1, FullName: "test/repo"}
+		mockManager := manager_mocks.NewMockManager(t)
+		mockManager.On("ForgeFromRepo", repo).Return(forge_mocks.NewMockForge(t), nil).Maybe()
+		prev := server.Config.Services.Manager
+		server.Config.Services.Manager = mockManager
+		t.Cleanup(func() { server.Config.Services.Manager = prev })
+
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Set("store", store_mocks.NewMockStore(t))
+		c.Set("repo", repo)
+		c.Set("user", &model.User{ID: 1})
+		c.Request, _ = http.NewRequest(http.MethodPost, "", bytes.NewBufferString(`{"branch": "main", "variables": {"BASH_ENV": "the-value"}}`))
+
+		CreatePipeline(c)
+
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+		assert.Contains(t, w.Body.String(), `"BASH_ENV"`)
+		assert.NotContains(t, w.Body.String(), "the-value")
+	})
+
 	// 1. normal: config fetch succeeds (no error, returns config) -> success
 	t.Run("normal workflow - config can be read", func(t *testing.T) {
 		mockStore := store_mocks.NewMockStore(t)

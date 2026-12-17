@@ -41,6 +41,11 @@ func Restart(ctx context.Context, store store.Store, lastPipeline *model.Pipelin
 		return nil, &ErrBadRequest{Msg: "cannot restart a pipeline with status blocked"}
 	}
 
+	// [pts] #458: answer the caller now instead of recording a failed run.
+	if err := errors.Join(model.CheckVariableNames(envs), model.CheckVariableNames(lastPipeline.AdditionalVariables)); err != nil {
+		return nil, &ErrBadRequest{Msg: err.Error()}
+	}
+
 	// fetch the old pipeline config from the database
 	configs, err := store.ConfigsForPipeline(lastPipeline.ID)
 	if err != nil {
