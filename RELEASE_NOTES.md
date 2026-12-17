@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix: once the shared agent secret is changed, the server no longer accepts the former one (a fork change). Agents with a token of their own are unaffected.
 - feat!: the server needs a gRPC secret of its own (a fork change). Set `WOODPECKER_GRPC_SECRET` or `WOODPECKER_GRPC_SECRET_FILE` to a long random value **before upgrading**, for example from `openssl rand -hex 32`. Without one the server stops at once and says so. Agents need no change; those on gRPC sign in again after the restart.
 - feat: an agent can be reserved for listed repos and refs (#463; a fork addition). No agent is reserved unless configured, and then nothing else changes.
   - **Config:** `WOODPECKER_RESERVED_AGENTS` (the `backend` labels of the reserved agents, comma-separated) and `WOODPECKER_RESERVED_AGENTS_FILE` (one rule per line: `<label> <repo id> <event> <full ref>`). The file is read at each pickup, so changing a rule needs no restart.
