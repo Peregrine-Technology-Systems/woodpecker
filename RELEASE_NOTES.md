@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- test: the write queue's drain test no longer fails at random (#368). It started more writers than the queue had places. A full queue refusing a write now has its own test.
 - fix: the API's `token` field is empty for an agent that has no token of its own (#470; a fork change). An agent created in the UI or API still shows its token.
 - fix: an agent may only act on a workflow it holds (#418; the intent of upstream woodpecker-ci/woodpecker#6308, #6759 and #7547). Before, any agent could start, update, extend, wait on, log to or finish any workflow in a repo it could access. The queue, which already records which agent holds a running workflow (at claim, restore and requeue), now decides: `Init` is allowed only for the agent that polled the workflow; `Update`, `Done`, `Extend`, `Wait` and `Log` are refused when another agent holds it, and a workflow that has left the queue falls back to the agent recorded at `Init`. A step update must also be for a step of that workflow, not a sibling workflow in the same pipeline. A refused step update reaches the agent as a killed step, so WS agents from pts.634 and gRPC agents from pts.642 abandon the workflow instead of retrying. Upstream's sanitizing of agent-reported state is not taken. A server restart doesn't change the holder: the agent keeps its workflow if it comes back under the same ID, and an agent under a new ID is refused (#425).
 - fix: the build workflows no longer pass secrets that nothing reads (#468; this fork's own build only). A test keeps it so.
