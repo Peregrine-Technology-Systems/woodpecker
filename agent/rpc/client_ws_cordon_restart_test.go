@@ -106,6 +106,7 @@ func TestWSClient_CordonedAgentKeepsItsIDAcrossARestart(t *testing.T) {
 			return &model.Task{ID: "129898", Data: data}, nil
 		}).Maybe()
 	q.On("KickAgentWorkers", mock.Anything).Maybe()
+	q.On("Holder", mock.Anything).Return(int64(64080), nil).Maybe() // #418: the agent that polled holds the task
 	q.On("Wait", mock.Anything, mock.Anything).Return(nil).Maybe()
 	q.On("Info", mock.Anything).Return(queue.InfoT{}).Maybe()
 	prevQ := server.Config.Services.Queue
