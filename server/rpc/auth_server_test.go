@@ -101,6 +101,18 @@ func TestAuth_IndividualAgentToken(t *testing.T) {
 	assert.Equal(t, int64(12), res.AgentId)
 }
 
+// A system agent has no token of its own: its row holds the shared secret it
+// registered with, which stops working once the secret is changed.
+func TestAuth_ASystemAgentsStoredTokenIsNotALogin(t *testing.T) {
+	srv, s := authServer(t)
+	s.On("AgentFindByToken", "former-master-secret").Return(&model.Agent{ID: 7, OwnerID: model.IDNotSet, OrgID: model.IDNotSet}, nil)
+
+	for _, id := range []int64{-1, 7} {
+		_, err := srv.Auth(context.Background(), &proto.AuthRequest{AgentId: id, AgentToken: "former-master-secret"})
+		assert.ErrorContains(t, err, "individual agent not found by token")
+	}
+}
+
 func TestAuth_SurfacesStoreErrors(t *testing.T) {
 	srv, s := authServer(t)
 	s.On("AgentCreate", mock.Anything).Return(errors.New("insert failed"))
