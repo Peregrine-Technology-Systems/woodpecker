@@ -47,6 +47,9 @@ type requestStructure struct {
 
 type responseStructure struct {
 	Configs []*configData `json:"configs"`
+	// [pts] #447: workflow name -> the earlier pipeline number the service says
+	// already ran it on this tree. The server proves each claim before use.
+	Satisfied map[string]int64 `json:"satisfied,omitempty"`
 }
 
 func NewHTTP(endpoint string, client *utils.Client) Service {
@@ -74,7 +77,13 @@ func (h *http) Fetch(ctx context.Context, forge forge.Forge, user *model.User, r
 
 	status, err := h.client.Send(ctx, net_http.MethodPost, h.endpoint, body, response)
 	if err != nil && status != net_http.StatusNoContent {
-		return nil, fmt.Errorf("failed to fetch config via http (status: %d): %w", status, err)
+		// [pts] #447: a service that is down or failing must not stop CI. The
+		// forge's config runs instead, and the fallback is counted.
+		reason := FallbackBadStatus
+		if status == 0 {
+			reason = FallbackUnreachable
+		}
+		return fallBack(reason, oldConfigData, fmt.Errorf("failed to fetch config via http (status: %d): %w", status, err))
 	}
 
 	// handle 204 - no new config available, return old config without error
@@ -88,8 +97,9 @@ func (h *http) Fetch(ctx context.Context, forge forge.Forge, user *model.User, r
 
 	// unexpected non-success status code
 	if status != net_http.StatusOK {
-		return oldConfigData, fmt.Errorf("unexpected status code %d from config endpoint (expected 200 or 204)", status)
+		return fallBack(FallbackBadStatus, oldConfigData, fmt.Errorf("unexpected status code %d from config endpoint (expected 200 or 204)", status))
 	}
+	pipeline.SatisfiedClaims = response.Satisfied
 
 	fileMetaList := make([]*types.FileMeta, len(response.Configs))
 	for i, config := range response.Configs {

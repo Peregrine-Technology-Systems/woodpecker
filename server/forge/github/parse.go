@@ -125,7 +125,7 @@ func parsePushHook(hook *github.PushEvent) (_ *model.Repo, _ *model.Pipeline, cu
 		Commit:   hook.GetHeadCommit().GetID(),
 		Ref:      hook.GetRef(),
 		ForgeURL: hook.GetHeadCommit().GetURL(),
-		Branch:   strings.ReplaceAll(hook.GetRef(), "refs/heads/", ""),
+		Branch:   strings.TrimPrefix(hook.GetRef(), "refs/heads/"),
 		Message:  hook.GetHeadCommit().GetMessage(),
 		Email:    hook.GetHeadCommit().GetAuthor().GetEmail(),
 		Avatar:   hook.GetSender().GetAvatarURL(),
@@ -144,7 +144,7 @@ func parsePushHook(hook *github.PushEvent) (_ *model.Repo, _ *model.Pipeline, cu
 		// For tags, if the base_ref (tag's base branch) is set, we're using it
 		// as pipeline's branch so that we can filter events base on it
 		if strings.HasPrefix(hook.GetBaseRef(), "refs/heads/") {
-			pipeline.Branch = strings.ReplaceAll(hook.GetBaseRef(), "refs/heads/", "")
+			pipeline.Branch = strings.TrimPrefix(hook.GetBaseRef(), "refs/heads/")
 		}
 		return repo, pipeline, "", ""
 	}

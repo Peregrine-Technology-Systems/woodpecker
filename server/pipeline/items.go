@@ -35,6 +35,12 @@ import (
 )
 
 func parsePipeline(ctx context.Context, forge forge.Forge, store store.Store, currentPipeline *model.Pipeline, user *model.User, repo *model.Repo, yamls []*forge_types.FileMeta, envs map[string]string) ([]*stepbuilder.Item, error) {
+	// [pts] #458: every run passes here, however it was started. Checked before
+	// the server's own variables are added.
+	if err := errors.Join(model.CheckVariableNames(envs), model.CheckVariableNames(currentPipeline.AdditionalVariables)); err != nil {
+		return nil, err
+	}
+
 	netrc, err := forge.Netrc(user, repo)
 	if err != nil {
 		log.Error().Err(err).Msg("failed to generate netrc file")

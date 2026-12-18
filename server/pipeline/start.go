@@ -40,6 +40,12 @@ func start(ctx context.Context, forge forge.Forge, store store.Store, activePipe
 		return nil, err
 	}
 
+	// [pts] #447: with every workflow satisfied nothing was queued, so nothing
+	// would ever finish the pipeline. Finish it now.
+	if allSatisfied(activePipeline.Workflows) {
+		return finishSatisfied(ctx, forge, store, activePipeline, repo, user)
+	}
+
 	return activePipeline, nil
 }
 
@@ -49,7 +55,10 @@ func start(ctx context.Context, forge forge.Forge, store store.Store, activePipe
 // must run AFTER updatePipelinePending in Create() so a slow forge can't
 // strand the pipeline at status=created (#30). publishPipeline runs once
 // later, inside start().
-func prepareStart(_ context.Context, _ forge.Forge, store store.Store, activePipeline *model.Pipeline, _ *model.User, repo *model.Repo) error {
+func prepareStart(ctx context.Context, forge forge.Forge, store store.Store, activePipeline *model.Pipeline, user *model.User, repo *model.Repo) error {
+	// [pts] #447: workflows the config service claimed as already run on this
+	// tree, and that the server proved, are stored as success and never queued.
+	applySatisfied(ctx, forge, store, repo, user, activePipeline)
 	if err := store.WorkflowsCreate(activePipeline.Workflows); err != nil {
 		log.Error().Err(err).Str("repo", repo.FullName).Msgf("error persisting steps for %s#%d", repo.FullName, activePipeline.Number)
 		return err

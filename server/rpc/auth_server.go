@@ -97,5 +97,13 @@ func (s *WoodpeckerAuthServer) getAgent(agentID int64, agentToken string) (*mode
 	if err != nil && errors.Is(err, types.ErrRecordNotExist) {
 		return nil, fmt.Errorf("individual agent not found by token: %w", err)
 	}
-	return agent, err
+	if err != nil {
+		return nil, err
+	}
+	// [pts] A system agent has no token of its own. Its row holds the shared
+	// secret it registered with, which may have been changed since.
+	if agent.IsSystemAgent() {
+		return nil, fmt.Errorf("individual agent not found by token: %w", types.ErrRecordNotExist)
+	}
+	return agent, nil
 }

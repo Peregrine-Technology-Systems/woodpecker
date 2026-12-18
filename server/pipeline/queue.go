@@ -37,7 +37,8 @@ func queuePipeline(ctx context.Context, repo *model.Repo, isTagEvent bool, pipel
 
 	var tasks []*model.Task
 	for _, item := range pipelineItems {
-		if item.Workflow.State == model.StatusSkipped {
+		// [pts] #447: a satisfied workflow is already success and never runs.
+		if item.Workflow.State == model.StatusSkipped || item.Workflow.State == model.StatusSuccess {
 			continue
 		}
 		task := &model.Task{
@@ -55,7 +56,7 @@ func queuePipeline(ctx context.Context, repo *model.Repo, isTagEvent bool, pipel
 		}
 		task.Dependencies = getTaskDependencies(item.DependsOn, pipelineItems)
 		task.RunOn = item.RunsOn
-		task.DepStatus = make(map[string]model.StatusValue)
+		task.DepStatus = satisfiedDepStatus(item.DependsOn, pipelineItems)
 
 		task.Data, err = json.Marshal(rpc.Workflow{
 			ID:      fmt.Sprint(item.Workflow.ID),
@@ -69,6 +70,21 @@ func queuePipeline(ctx context.Context, repo *model.Repo, isTagEvent bool, pipel
 		tasks = append(tasks, task)
 	}
 	return server.Config.Services.Queue.PushAtOnce(ctx, tasks)
+}
+
+// satisfiedDepStatus starts a task's dependency status with the success of
+// each dependency that was satisfied without running ([pts] #447), which is
+// never queued and so would never report.
+func satisfiedDepStatus(dependsOn []string, items []*stepbuilder.Item) map[string]model.StatusValue {
+	status := make(map[string]model.StatusValue)
+	for _, dep := range dependsOn {
+		for _, item := range items {
+			if item.Workflow.Name == dep && item.Workflow.State == model.StatusSuccess {
+				status[fmt.Sprint(item.Workflow.ID)] = model.StatusSuccess
+			}
+		}
+	}
+	return status
 }
 
 func getTaskDependencies(dependsOn []string, items []*stepbuilder.Item) (taskIDs []string) {

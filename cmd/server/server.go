@@ -33,6 +33,7 @@ import (
 	"github.com/urfave/cli/v3"
 	"golang.org/x/sync/errgroup"
 
+	"go.woodpecker-ci.org/woodpecker/v3/pipeline"
 	"go.woodpecker-ci.org/woodpecker/v3/server"
 	"go.woodpecker-ci.org/woodpecker/v3/server/cron"
 	"go.woodpecker-ci.org/woodpecker/v3/server/router"
@@ -55,6 +56,18 @@ var (
 
 func run(ctx context.Context, c *cli.Command) error {
 	if err := logger.SetupGlobalLogger(ctx, c, true); err != nil {
+		return err
+	}
+
+	// [pts] #449: a malformed WOODPECKER_EXTRA_TIERS stops the server here,
+	// loudly, rather than adding a tier no agent will ever serve.
+	extraTiers, err := pipeline.CheckExtraTiers()
+	if err != nil {
+		return err
+	}
+	log.Info().Strs("extra_tiers", extraTiers).Strs("accepted_tiers", pipeline.AcceptedTiers()).Msg("tier set")
+
+	if err := checkGRPCSecret(c); err != nil {
 		return err
 	}
 

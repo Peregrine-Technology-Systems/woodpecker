@@ -20,12 +20,8 @@ steps:
   - name: wake
     image: bash
     environment:
-      PTS_BUILD_SSH_KEY:
-        from_secret: pts_build_ssh_key
       WOODPECKER_API_TOKEN:
         from_secret: woodpecker_api_token
-      WOODPECKER_AGENT_SECRET:
-        from_secret: woodpecker_agent_secret
     commands:
       - |
         # GH_TOKEN read from the CI agent hook's cached App-token mint (infra#4594) —

@@ -53,7 +53,7 @@ func (c *Cron) Validate() error {
 		return fmt.Errorf("can't parse schedule: %w", err)
 	}
 
-	return nil
+	return CheckVariableNames(c.Variables)
 }
 
 type CronPatch struct {

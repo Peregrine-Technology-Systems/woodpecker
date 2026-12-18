@@ -21,6 +21,7 @@ services:
       - WOODPECKER_GITHUB_CLIENT=${WOODPECKER_GITHUB_CLIENT}
       - WOODPECKER_GITHUB_SECRET=${WOODPECKER_GITHUB_SECRET}
       - WOODPECKER_AGENT_SECRET=${WOODPECKER_AGENT_SECRET}
+      - WOODPECKER_GRPC_SECRET=${WOODPECKER_GRPC_SECRET}
 
   woodpecker-agent:
     image: woodpeckerci/woodpecker-agent:v3
@@ -110,6 +111,17 @@ The server and the agents use a shared secret to authenticate the communication.
      environment:
        - [...]
 +      - WOODPECKER_AGENT_SECRET=${WOODPECKER_AGENT_SECRET}
+```
+
+The server also needs a gRPC secret of its own, which signs the sessions it gives to agents. Create a second random string for it. The server does not start without one, and agents do not need it:
+
+```diff title="docker-compose.yaml"
+ services:
+   woodpecker-server:
+     [...]
+     environment:
+       - [...]
++      - WOODPECKER_GRPC_SECRET=${WOODPECKER_GRPC_SECRET}
 ```
 
 ## Handling sensitive data

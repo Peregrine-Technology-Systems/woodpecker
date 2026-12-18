@@ -88,7 +88,9 @@ func TestFetchFromConfigService(t *testing.T) {
 				name: ".woodpecker.yaml",
 				data: dummyData,
 			}},
-			expectedFileNames: []string{},
+			// [pts] #447: a failing service (here a 404) falls back to the
+			// forge's config, with the error, instead of leaving nothing to run.
+			expectedFileNames: []string{".woodpecker.yaml"},
 			expectedError:     true,
 		},
 		{

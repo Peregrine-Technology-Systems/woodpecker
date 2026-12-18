@@ -18,6 +18,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/rs/zerolog/log"
 
@@ -41,6 +43,11 @@ func Restart(ctx context.Context, store store.Store, lastPipeline *model.Pipelin
 		return nil, &ErrBadRequest{Msg: "cannot restart a pipeline with status blocked"}
 	}
 
+	// [pts] #458: answer the caller now instead of recording a failed run.
+	if err := errors.Join(model.CheckVariableNames(envs), model.CheckVariableNames(lastPipeline.AdditionalVariables)); err != nil {
+		return nil, &ErrBadRequest{Msg: err.Error()}
+	}
+
 	// fetch the old pipeline config from the database
 	configs, err := store.ConfigsForPipeline(lastPipeline.ID)
 	if err != nil {
@@ -56,7 +63,12 @@ func Restart(ctx context.Context, store store.Store, lastPipeline *model.Pipelin
 	// If the config service is active we should refetch the config in case something changed
 	configService := server.Config.Services.Manager.ConfigServiceFromRepo(repo)
 	pipelineFiles, err = configService.Fetch(ctx, forge, user, repo, lastPipeline, pipelineFiles, true)
-	if err != nil {
+	switch {
+	case err != nil && len(pipelineFiles) > 0:
+		// [pts] #447: the config service failed but handed back the stored
+		// config, which runs, as on a new pipeline.
+		log.Warn().Err(err).Str("repo", repo.FullName).Msg("restart: config service failed, using the stored config")
+	case err != nil:
 		return nil, &ErrBadRequest{
 			Msg: fmt.Sprintf("On fetching external pipeline config: %s", err),
 		}
@@ -64,6 +76,7 @@ func Restart(ctx context.Context, store store.Store, lastPipeline *model.Pipelin
 
 	newPipeline := createNewOutOfOld(lastPipeline)
 	newPipeline.Parent = lastPipeline.Number
+	newPipeline.RestartVariables = slices.Sorted(maps.Keys(envs)) // [pts] #456
 
 	err = store.CreatePipeline(newPipeline)
 	if err != nil {
@@ -174,5 +187,8 @@ func createNewOutOfOld(old *model.Pipeline) *model.Pipeline {
 	newPipeline.Started = 0
 	newPipeline.Finished = 0
 	newPipeline.Errors = nil
+	// [pts] #443: a restart is a new run, so the old run's cancel is not its own.
+	newPipeline.CancelInfo = nil
+	newPipeline.KillReason = ""
 	return &newPipeline
 }

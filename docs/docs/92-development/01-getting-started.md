@@ -61,6 +61,9 @@ WOODPECKER_GITHUB=true
 WOODPECKER_GITHUB_CLIENT=<redacted>
 WOODPECKER_GITHUB_SECRET=<redacted>
 
+# signs the agent sessions, required by the server
+WOODPECKER_GRPC_SECRET=another-long-password-used-for-the-local-development-system
+
 # agent
 WOODPECKER_SERVER=localhost:9000
 WOODPECKER_AGENT_SECRET=a-long-and-secure-password-used-for-the-local-development-system

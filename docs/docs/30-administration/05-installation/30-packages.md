@@ -49,6 +49,7 @@ WOODPECKER_GITHUB=true
 WOODPECKER_GITHUB_CLIENT=${WOODPECKER_GITHUB_CLIENT}
 WOODPECKER_GITHUB_SECRET=${WOODPECKER_GITHUB_SECRET}
 WOODPECKER_AGENT_SECRET=${WOODPECKER_AGENT_SECRET}
+WOODPECKER_GRPC_SECRET=${WOODPECKER_GRPC_SECRET}
 ```
 
 After installing the agent, copy the example environment file `/etc/woodpecker/woodpecker-agent.env.example` to `/etc/woodpecker/woodpecker-agent.env` and adjust the values as well. The agent will automatically register itself with the server.
@@ -141,6 +142,7 @@ in
     };
     # You can pass a file with env vars to the system it could look like:
     # WOODPECKER_AGENT_SECRET=XXXXXXXXXXXXXXXXXXXXXX
+    # WOODPECKER_GRPC_SECRET=YYYYYYYYYYYYYYYYYYYYYY
     environmentFile = "/path/to/my/secrets/file";
   };
 

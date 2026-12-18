@@ -631,9 +631,9 @@ Configures the gRPC listener port.
 ### GRPC_SECRET
 
 - Name: `WOODPECKER_GRPC_SECRET`
-- Default: `secret`
+- Default: none
 
-Configures the gRPC JWT secret.
+Configures the gRPC JWT secret. It is required: set a long random value, for example from `openssl rand -hex 32`. The server does not start without one.
 
 ---
 
