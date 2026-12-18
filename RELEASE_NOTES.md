@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- fix: the build workflows no longer pass secrets that nothing reads (#468; this fork's own build only). A test keeps it so.
 - fix: only an agent with a token of its own can sign in by token (#466; a fork change). Agents registered with the shared secret sign in with the current one.
 - feat!: the server needs a gRPC secret of its own (#465; a fork change). Set `WOODPECKER_GRPC_SECRET` or `WOODPECKER_GRPC_SECRET_FILE` to a long random value **before upgrading**, for example from `openssl rand -hex 32`. Without one the server stops at once and says so. Agents need no change; those on gRPC sign in again after the restart.
 - feat: an agent can be reserved for listed repos and refs (#463; a fork addition). No agent is reserved unless configured, and then nothing else changes.
