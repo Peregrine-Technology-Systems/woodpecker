@@ -145,14 +145,17 @@ func TestWriteQueue_SerializesOrder(t *testing.T) {
 // TestWriteQueue_DrainGoroutine verifies the queue starts exactly one drain
 // goroutine and processes all ops serially.
 func TestWriteQueue_DrainGoroutine(t *testing.T) {
-	wq := newWriteQueue(64)
+	// One place per writer: all of them may queue before the drain starts,
+	// and a full queue refuses a write (#368).
+	const writers = 100
+	wq := newWriteQueue(writers)
 	defer wq.close()
 
-	results := make([]int, 100)
+	results := make([]int, writers)
 	var mu sync.Mutex // only to capture results; writes themselves are serial
 
 	var wg sync.WaitGroup
-	for i := 0; i < 100; i++ {
+	for i := 0; i < writers; i++ {
 		wg.Add(1)
 		i := i
 		go func() {
@@ -171,6 +174,19 @@ func TestWriteQueue_DrainGoroutine(t *testing.T) {
 	for i, v := range results {
 		assert.Equal(t, i+1, v, "result[%d] should be %d", i, i+1)
 	}
+}
+
+// A full queue refuses a write at once and never runs it. Nothing drains this
+// queue, so it stays full.
+func TestWriteQueue_FullRefuses(t *testing.T) {
+	wq := &writeQueue{ops: make(chan writeOp, 1)}
+	wq.ops <- writeOp{}
+
+	ran := false
+	err := wq.serialize(func() error { ran = true; return nil })
+
+	assert.ErrorIs(t, err, ErrWriteQueueFull)
+	assert.False(t, ran)
 }
 
 // TestWriteQueue_NilPassthrough verifies that a nil wq calls fn directly,
