@@ -34,7 +34,9 @@ type Entry struct {
 type Job struct {
 	Workflow    string            `json:"workflow"`
 	Permissions map[string]string `json:"permissions"`
-	Reason      string            `json:"reason"`
+	// Variables says that a run counts also if it was given variables.
+	Variables bool   `json:"variables"`
+	Reason    string `json:"reason"`
 }
 
 var (

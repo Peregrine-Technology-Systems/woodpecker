@@ -37,14 +37,24 @@ const Variable = "CI_GITHUB_TOKEN"
 // Enabled reports whether there is a list at all.
 func Enabled() bool { return os.Getenv(EnvFile) != "" }
 
+// CheckFile says whether a file is a valid list, and how many repos it holds.
+func CheckFile(file string) (int, error) {
+	list, err := read(file)
+	return len(list), err
+}
+
 // Lookup returns the entry of a repo, or nil if it isn't listed. A list that
 // can't be read or has any mistake is an error for every repo, because nobody
 // can tell then which repos it was meant to hold.
 func Lookup(repo string) (*Entry, error) {
-	file := os.Getenv(EnvFile)
-	if file == "" {
+	if !Enabled() {
 		return nil, nil
 	}
+	list, err := read(os.Getenv(EnvFile))
+	return list[strings.ToLower(repo)], err
+}
+
+func read(file string) (map[string]*Entry, error) {
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		return nil, fmt.Errorf("the job token list cannot be read: %w", err)
@@ -53,7 +63,7 @@ func Lookup(repo string) (*Entry, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the job token list is not valid: %w", err)
 	}
-	return list[strings.ToLower(repo)], nil
+	return list, nil
 }
 
 func parse(raw []byte) (map[string]*Entry, error) {

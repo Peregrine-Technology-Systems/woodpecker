@@ -32,6 +32,12 @@ func genApp() *cli.Command {
 			Usage:  "ping the server",
 			Action: pinger,
 		},
+		{
+			Name:      "check-job-tokens",
+			Usage:     "check a job token list without using it",
+			ArgsUsage: "<file>",
+			Action:    checkJobTokens,
+		},
 	}
 	app.Flags = flags
 

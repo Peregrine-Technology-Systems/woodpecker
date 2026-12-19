@@ -31,7 +31,7 @@ const good = `{"_comment": "why", "repos": {
     "read": ["lib"],
     "jobs": [
       {"workflow": "promote", "permissions": {"contents": "write", "pull_requests": "write"}, "reason": "release"},
-      {"workflow": "note", "permissions": {"issues": "write"}, "reason": "writes the report"}
+      {"workflow": "note", "variables": true, "permissions": {"issues": "write"}, "reason": "writes the report"}
     ]
   },
   "org/plain": {}
@@ -168,4 +168,30 @@ func TestFor_AListedWorkflowGetsMoreAndMustBeProved(t *testing.T) {
 func TestFor_ATagNeedsMainOnTheList(t *testing.T) {
 	e := &Entry{Branches: []string{"development"}, Jobs: []Job{{Workflow: "w", Permissions: map[string]string{"contents": "write"}}}}
 	assert.Empty(t, e.For(&model.Repo{Name: "app"}, &model.Pipeline{Event: model.EventTag}, "w").ProveOn)
+}
+
+func TestCheckFile(t *testing.T) {
+	useList(t, good)
+	file := os.Getenv(EnvFile)
+	t.Setenv(EnvFile, "")
+	n, err := CheckFile(file)
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+
+	useList(t, `{"repos": {"org/app": {"typo": 1}}}`)
+	_, err = CheckFile(os.Getenv(EnvFile))
+	assert.ErrorContains(t, err, "not valid")
+	_, err = CheckFile("")
+	assert.Error(t, err)
+}
+
+func TestFor_VariablesGivenToTheRun(t *testing.T) {
+	onlyReading := Plan{Tokens: []Token{reads, deps}}
+	for name, change := range map[string]func(*model.Pipeline){
+		"by hand or by a schedule": func(p *model.Pipeline) { p.AdditionalVariables = map[string]string{"VERSION": "1"} },
+		"by an earlier restart":    func(p *model.Pipeline) { p.RestartVariables = []string{"VERSION"} },
+	} {
+		assert.Equal(t, onlyReading, plan(t, "promote", change), name)
+		assert.Equal(t, "development", plan(t, "note", change).ProveOn, "%s, and the list allows them", name)
+	}
 }
