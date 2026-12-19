@@ -55,8 +55,9 @@ func (e *Entry) For(repo *model.Repo, p *model.Pipeline, workflow string) Plan {
 	own := Token{Variable: Variable, Repos: []string{repo.Name}, Permissions: readOnly()}
 	plan := Plan{}
 	branch := e.countsOn(repo, p)
+	given := len(p.AdditionalVariables) > 0 || len(p.RestartVariables) > 0
 	for _, j := range e.Jobs {
-		if j.Workflow == workflow && branch != "" {
+		if j.Workflow == workflow && branch != "" && (j.Variables || !given) {
 			plan.ProveOn = branch
 			maps.Copy(own.Permissions, j.Permissions)
 		}
