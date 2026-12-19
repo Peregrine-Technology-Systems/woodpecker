@@ -120,3 +120,13 @@ func TestSetupGitHub_AppAuthFailsLoud(t *testing.T) {
 		assert.Contains(t, err.Error(), "private key")
 	})
 }
+
+func TestSetupGitHub_CloneAlso(t *testing.T) {
+	t.Setenv("WOODPECKER_GITHUB_APP_CLONE_ALSO", "org/app:lib")
+	_, err := setupGitHub(githubForge())
+	require.NoError(t, err)
+
+	t.Setenv("WOODPECKER_GITHUB_APP_CLONE_ALSO", "org/app")
+	_, err = setupGitHub(githubForge())
+	assert.ErrorContains(t, err, "WOODPECKER_GITHUB_APP_CLONE_ALSO")
+}

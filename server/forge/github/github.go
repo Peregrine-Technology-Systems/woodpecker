@@ -64,8 +64,9 @@ type Opts struct {
 	// When both are set, background forge calls authenticate as the App
 	// installation (resolved per repo owner) instead of the activating user's
 	// PAT. When both are empty, behavior is unchanged (user-token auth).
-	AppID         int64  // GitHub App id (JWT issuer).
-	AppPrivateKey []byte // GitHub App private key (PEM). Secret — env-only, never persisted.
+	AppID         int64               // GitHub App id (JWT issuer).
+	AppPrivateKey []byte              // GitHub App private key (PEM). Secret — env-only, never persisted.
+	CloneAlso     map[string][]string // #473: from ParseCloneAlso.
 }
 
 // New returns a Forge implementation that integrates with a GitHub Cloud or
@@ -98,6 +99,7 @@ func New(id int64, opts Opts) (forge.Forge, error) {
 		return nil, err
 	}
 	r.appAuth = appAuth
+	r.cloneAlso = opts.CloneAlso
 
 	return r, nil
 }
@@ -112,7 +114,8 @@ type client struct {
 	MergeRef   bool
 	OnlyPublic bool
 	oAuthHost  string
-	appAuth    *appAuth // [pts] non-nil when GitHub-App auth is configured (woodpecker#303)
+	appAuth    *appAuth            // [pts] non-nil when GitHub-App auth is configured (woodpecker#303)
+	cloneAlso  map[string][]string // [pts] #473: repo -> other repos its clone may read
 }
 
 // Name returns the string name of this driver.
@@ -398,11 +401,14 @@ func (c *client) PullRequests(ctx context.Context, u *model.User, r *model.Repo,
 // Netrc returns a netrc file capable of authenticating GitHub requests and
 // cloning GitHub repositories. The netrc will use the global machine account
 // when configured.
+//
+// [pts] #473: with an App, the user's token isn't part of it. The workflow gets
+// a login of its own when an agent picks it up (CloneLogin).
 func (c *client) Netrc(u *model.User, r *model.Repo) (*model.Netrc, error) {
 	login := ""
 	token := ""
 
-	if u != nil {
+	if u != nil && c.appAuth == nil {
 		login = u.AccessToken
 		token = "x-oauth-basic"
 	}

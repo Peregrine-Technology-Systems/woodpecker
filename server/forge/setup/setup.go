@@ -151,6 +151,11 @@ func setupGitHub(forge *model.Forge) (forge.Forge, error) {
 		return nil, err
 	}
 
+	cloneAlso, err := github.ParseCloneAlso(os.Getenv("WOODPECKER_GITHUB_APP_CLONE_ALSO"))
+	if err != nil {
+		return nil, fmt.Errorf("WOODPECKER_GITHUB_APP_CLONE_ALSO: %w", err)
+	}
+
 	opts := github.Opts{
 		URL:               forge.URL,
 		OAuthClientID:     forge.OAuthClientID,
@@ -161,6 +166,7 @@ func setupGitHub(forge *model.Forge) (forge.Forge, error) {
 		OAuthHost:         forge.OAuthHost,
 		AppID:             appID,
 		AppPrivateKey:     appKey,
+		CloneAlso:         cloneAlso,
 	}
 	log.Debug().
 		Str("url", opts.URL).

@@ -143,7 +143,7 @@ func (a *appAuth) resolveInstallationIDLocked(ctx context.Context, owner, repo s
 	}
 
 	url := fmt.Sprintf("%srepos/%s/%s/installation", a.api, owner, repo)
-	body, status, err := a.appJWTRequest(ctx, http.MethodGet, url)
+	body, status, err := a.appJWTRequest(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return 0, err
 	}
@@ -187,7 +187,7 @@ func (a *appAuth) tokenForInstallationLocked(ctx context.Context, installationID
 // mintInstallationToken performs the JWT -> installation-token exchange.
 func (a *appAuth) mintInstallationToken(ctx context.Context, installationID int64) (string, time.Time, error) {
 	url := fmt.Sprintf("%sapp/installations/%d/access_tokens", a.api, installationID)
-	body, status, err := a.appJWTRequest(ctx, http.MethodPost, url)
+	body, status, err := a.appJWTRequest(ctx, http.MethodPost, url, http.NoBody)
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -215,13 +215,13 @@ func (a *appAuth) mintInstallationToken(ctx context.Context, installationID int6
 // appJWTRequest performs an App-JWT-authenticated request against the forge
 // App API and returns the response body and status. Used for both installation
 // resolution (GET) and token minting (POST).
-func (a *appAuth) appJWTRequest(ctx context.Context, method, url string) ([]byte, int, error) {
+func (a *appAuth) appJWTRequest(ctx context.Context, method, url string, payload io.Reader) ([]byte, int, error) {
 	jwtToken, err := a.signAppJWT()
 	if err != nil {
 		return nil, 0, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, url, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, method, url, payload)
 	if err != nil {
 		return nil, 0, err
 	}
