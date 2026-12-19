@@ -72,6 +72,9 @@ func (s *RPC) addCloneLogin(c context.Context, task *model.Task, w *rpc.Workflow
 			step.Environment[netrcPassword] = login.Password
 		}
 	}
+	if canceller, ok := fg.(tokenCanceller); ok {
+		s.handed.add(task.ID, canceller, login.Password)
+	}
 	// The agent masks what it finds here.
 	w.Config.Secrets = append(w.Config.Secrets, &backend.Secret{Name: netrcPassword, Value: login.Password})
 	return nil

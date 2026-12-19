@@ -20,6 +20,7 @@ import (
 	"errors"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -40,6 +41,29 @@ type cloneForge struct {
 	login *model.Netrc
 	err   error
 	asked []string
+	ended chan string
+}
+
+func (f *cloneForge) CancelAppToken(_ context.Context, token string) error {
+	f.ended <- token
+	return nil
+}
+
+func TestDone_CancelsTheCloneLogin(t *testing.T) {
+	f := &cloneForge{login: freshLogin, ended: make(chan string, 1)}
+	ts := newCloneServer(t, f)
+	ts.steps = privateSteps()
+	_, wf, _ := ts.push(t)
+	received(t, ts)
+	id, ctx := strconv.FormatInt(wf.ID, 10), nextTestCtx(t, ts.agent.ID)
+	require.NoError(t, ts.rpc.Init(ctx, id, rpc.WorkflowState{Started: 1}))
+	require.NoError(t, ts.rpc.Done(ctx, id, rpc.WorkflowState{Started: 1, Finished: 2}))
+	select {
+	case token := <-f.ended:
+		assert.Equal(t, "fresh", token)
+	case <-time.After(time.Second):
+		t.Error("the login was not cancelled")
+	}
 }
 
 func (f *cloneForge) CloneLogin(_ context.Context, r *model.Repo) (*model.Netrc, error) {

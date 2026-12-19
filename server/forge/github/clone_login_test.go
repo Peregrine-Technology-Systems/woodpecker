@@ -61,9 +61,9 @@ func cloneServer(t *testing.T, also map[string][]string, replies ...string) (*cl
 		fmt.Fprint(w, reply)
 	}))
 	t.Cleanup(api.Close)
-	prev := cloneTokenRetryDelay
-	cloneTokenRetryDelay = time.Millisecond
-	t.Cleanup(func() { cloneTokenRetryDelay = prev })
+	prev := appTokenRetryDelay
+	appTokenRetryDelay = time.Millisecond
+	t.Cleanup(func() { appTokenRetryDelay = prev })
 	pemKey, _ := testRSAKeyPEM(t)
 	return &client{appAuth: newTestAppAuth(t, pemKey, api.URL+"/"), cloneAlso: also}, asks
 }
@@ -160,7 +160,7 @@ func TestCloneLogin_Faults(t *testing.T) {
 
 func TestCloneLogin_StopsWaitingWhenTheAgentIsGone(t *testing.T) {
 	c, asks := cloneServer(t, nil, "502")
-	cloneTokenRetryDelay = time.Minute
+	appTokenRetryDelay = time.Minute
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
 	_, err := c.CloneLogin(ctx, cloneRepo())

@@ -25,22 +25,23 @@ import (
 	"time"
 )
 
-const cloneTokenAttempts = 3
+const appTokenAttempts = 3
 
-var (
-	cloneTokenRetryDelay  = time.Second
-	cloneTokenPermissions = map[string]string{"contents": "read", "metadata": "read"}
-)
+var appTokenRetryDelay = time.Second
 
-// cloneToken asks for a token that can read the given repos of one owner.
-func (a *appAuth) cloneToken(ctx context.Context, owner string, repos []string) (string, error) {
+// narrowToken asks for a token for the given repos of one owner with exactly
+// the given permissions.
+func (a *appAuth) narrowToken(ctx context.Context, owner string, repos []string, permissions map[string]string) (string, error) {
+	if len(repos) == 0 || len(permissions) == 0 {
+		return "", errors.New("github app token without repos or permissions would not be narrow")
+	}
 	a.mu.Lock()
 	id, err := a.resolveInstallationIDLocked(ctx, owner, repos[0])
 	a.mu.Unlock()
 	if err != nil {
 		return "", err
 	}
-	ask, err := json.Marshal(map[string]any{"repositories": repos, "permissions": cloneTokenPermissions})
+	ask, err := json.Marshal(map[string]any{"repositories": repos, "permissions": permissions})
 	if err != nil {
 		return "", err
 	}
@@ -48,39 +49,39 @@ func (a *appAuth) cloneToken(ctx context.Context, owner string, repos []string) 
 	for attempt := 1; ; attempt++ {
 		body, status, err := a.appJWTRequest(ctx, http.MethodPost, url, bytes.NewReader(ask))
 		if err == nil && status == http.StatusCreated {
-			return readOnlyTokenFrom(body)
+			return narrowTokenFrom(body, permissions)
 		}
 		if err == nil {
-			err = fmt.Errorf("github app clone token request for %v returned %d", repos, status)
+			err = fmt.Errorf("github app token request for %v returned %d", repos, status)
 		}
 		// GitHub refusing is an answer; not answering may pass.
 		refused := status != 0 && status < http.StatusInternalServerError
-		if refused || attempt == cloneTokenAttempts {
+		if refused || attempt == appTokenAttempts {
 			return "", err
 		}
 		select {
 		case <-ctx.Done():
 			return "", errors.Join(err, ctx.Err())
-		case <-time.After(cloneTokenRetryDelay):
+		case <-time.After(appTokenRetryDelay):
 		}
 	}
 }
 
-// readOnlyTokenFrom takes the token only if GitHub says it is as narrow as asked.
-func readOnlyTokenFrom(body []byte) (string, error) {
+// narrowTokenFrom takes the token only if GitHub says it is as narrow as asked.
+func narrowTokenFrom(body []byte, asked map[string]string) (string, error) {
 	var got struct {
 		Token       string            `json:"token"`
 		Selection   string            `json:"repository_selection"`
 		Permissions map[string]string `json:"permissions"`
 	}
 	if err := json.Unmarshal(body, &got); err != nil {
-		return "", errors.New("github app clone token response is not readable")
+		return "", errors.New("github app token response is not readable")
 	}
 	if got.Token == "" {
-		return "", errors.New("github app clone token response contained no token")
+		return "", errors.New("github app token response contained no token")
 	}
-	if got.Selection != "selected" || !maps.Equal(got.Permissions, cloneTokenPermissions) {
-		return "", fmt.Errorf("github app clone token is wider than asked: repositories %q, permissions %v", got.Selection, got.Permissions)
+	if got.Selection != "selected" || !maps.Equal(got.Permissions, asked) {
+		return "", fmt.Errorf("github app token is wider than asked: repositories %q, permissions %v", got.Selection, got.Permissions)
 	}
 	return got.Token, nil
 }
