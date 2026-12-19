@@ -75,6 +75,8 @@ type RPC struct {
 	workflowTokens *workflowtoken.Issuer
 	// reserved says which agents take only listed work (#463); nil is none.
 	reserved *reservedagent.Rules
+	// handed remembers the tokens running workflows hold (#476).
+	handed handedTokens
 }
 
 // Next blocks until it provides the next workflow to execute.
@@ -173,8 +175,13 @@ func (s *RPC) Next(c context.Context, agentFilter rpc.Filter) (*rpc.Workflow, er
 				s.failUnsigned(c, task, err)
 				continue
 			}
+			s.handed.cancel(task.ID) // an earlier agent's, if this is another try
 			if err := s.addCloneLogin(c, task, workflow); err != nil {
 				s.failWithoutCloneLogin(c, task, err)
+				continue
+			}
+			if err := s.addJobTokens(c, task, workflow); err != nil {
+				s.failWithoutJobTokens(c, task, err)
 				continue
 			}
 			return workflow, nil
@@ -764,6 +771,7 @@ func (s *RPC) Done(c context.Context, strWorkflowID string, state rpc.WorkflowSt
 	if err := s.checkWorkflowOwner(agent, workflow, false); err != nil {
 		return err
 	}
+	s.handed.cancel(strWorkflowID)
 
 	logger := log.With().
 		Str("repo_id", fmt.Sprint(repo.ID)).

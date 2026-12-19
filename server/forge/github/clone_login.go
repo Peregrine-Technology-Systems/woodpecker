@@ -58,7 +58,7 @@ func (c *client) CloneLogin(ctx context.Context, r *model.Repo) (*model.Netrc, e
 		return nil, err
 	}
 	repos := append([]string{r.Name}, c.cloneAlso[strings.ToLower(r.Owner+"/"+r.Name)]...)
-	token, err := c.appAuth.cloneToken(ctx, r.Owner, repos)
+	token, err := c.appAuth.narrowToken(ctx, r.Owner, repos, map[string]string{"contents": "read", "metadata": "read"})
 	if err != nil {
 		return nil, err
 	}

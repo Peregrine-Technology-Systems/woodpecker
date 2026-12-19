@@ -64,6 +64,7 @@ type tokenServer struct {
 	// the steps push queues, if not one plain step, and whether it's from a fork (#473)
 	steps    []*backend.Step
 	fromFork bool
+	config   string // the workflow's file as the server keeps it, if any (#476)
 }
 
 func newTokenServer(t *testing.T) *tokenServer {
@@ -116,6 +117,11 @@ func (ts *tokenServer) push(t *testing.T) (*model.Pipeline, *model.Workflow, []b
 	wf := &model.Workflow{PipelineID: pl.ID, PID: 1, Name: "deploy", State: model.StatusPending, Children: []*model.Step{step}}
 	require.NoError(t, ts.store.WorkflowsCreate([]*model.Workflow{wf}))
 	id := strconv.FormatInt(wf.ID, 10)
+	if ts.config != "" {
+		file, err := ts.store.ConfigPersist(&model.Config{RepoID: ts.repo.ID, Name: "deploy", Data: []byte(ts.config)})
+		require.NoError(t, err)
+		require.NoError(t, ts.store.PipelineConfigCreate(&model.PipelineConfig{ConfigID: file.ID, PipelineID: pl.ID}))
+	}
 	steps := ts.steps
 	if steps == nil {
 		steps = []*backend.Step{{Name: "s", Environment: map[string]string{"X": "1"}}}
