@@ -61,6 +61,9 @@ type tokenServer struct {
 	event   model.WebhookEvent // of the pipelines push queues; a push if empty
 	// what push adds to the task and the pipeline (#463)
 	labels, variables map[string]string
+	// the steps push queues, if not one plain step, and whether it's from a fork (#473)
+	steps    []*backend.Step
+	fromFork bool
 }
 
 func newTokenServer(t *testing.T) *tokenServer {
@@ -107,13 +110,17 @@ func (ts *tokenServer) push(t *testing.T) (*model.Pipeline, *model.Workflow, []b
 	if event == "" {
 		event = model.EventPush
 	}
-	pl := &model.Pipeline{RepoID: ts.repo.ID, Status: model.StatusPending, Event: event, Branch: "main", Ref: "refs/heads/main", Commit: "abc", AdditionalVariables: ts.variables}
+	pl := &model.Pipeline{RepoID: ts.repo.ID, Status: model.StatusPending, Event: event, Branch: "main", Ref: "refs/heads/main", Commit: "abc", AdditionalVariables: ts.variables, FromFork: ts.fromFork}
 	require.NoError(t, ts.store.CreatePipeline(pl))
 	step := &model.Step{PipelineID: pl.ID, PPID: 1, PID: 2, UUID: "s" + strconv.FormatInt(pl.ID, 10), Name: "s", State: model.StatusPending, Failure: model.FailureFail}
 	wf := &model.Workflow{PipelineID: pl.ID, PID: 1, Name: "deploy", State: model.StatusPending, Children: []*model.Step{step}}
 	require.NoError(t, ts.store.WorkflowsCreate([]*model.Workflow{wf}))
 	id := strconv.FormatInt(wf.ID, 10)
-	config := &backend.Config{Stages: []*backend.Stage{{Steps: []*backend.Step{{Name: "s", Environment: map[string]string{"X": "1"}}}}}}
+	steps := ts.steps
+	if steps == nil {
+		steps = []*backend.Step{{Name: "s", Environment: map[string]string{"X": "1"}}}
+	}
+	config := &backend.Config{Stages: []*backend.Stage{{Steps: steps}}}
 	data, err := json.Marshal(rpc.Workflow{ID: id, Config: config, Timeout: 30})
 	require.NoError(t, err)
 	task := &model.Task{ID: id, PipelineID: pl.ID, RepoID: ts.repo.ID, Data: data, Labels: maps.Clone(ts.labels)}

@@ -173,6 +173,10 @@ func (s *RPC) Next(c context.Context, agentFilter rpc.Filter) (*rpc.Workflow, er
 				s.failUnsigned(c, task, err)
 				continue
 			}
+			if err := s.addCloneLogin(c, task, workflow); err != nil {
+				s.failWithoutCloneLogin(c, task, err)
+				continue
+			}
 			return workflow, nil
 		}
 
