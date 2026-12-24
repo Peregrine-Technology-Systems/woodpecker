@@ -9,6 +9,12 @@ Peregrine fork of the Woodpecker CI/CD engine. Go 1.25 multi-package project: ag
 - Deployed to: `d3ci42.peregrinetechsys.net` (Woodpecker server) + GCP agent VMs
 - Active Peregrine issues tracked in this repo: `#27` (unknown /api paths return 200+HTML), `#39` (zombie defense), `#74` (pts-build wake pattern), `#77` (local agent stale agent.conf)
 
+## Seat card
+
+Maintains this Woodpecker CI fork: the server and agent code, the fork-only fixes, and building and releasing its versions.
+Come to it for: why a pipeline was queued, routed, refused or cancelled as it was, and changes to the server or the agent.
+Not for: running the CI host, its secrets or its agent machines (infrastructure runs those), or changes to upstream Woodpecker.
+
 ## Structure
 
 ```
