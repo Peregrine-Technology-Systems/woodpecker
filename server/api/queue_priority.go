@@ -35,17 +35,22 @@ const taskPriorityChangedEventType = "task_priority_changed"
 // is authenticated with a single shared admin token.
 const authRequestEmailHeader = "X-Auth-Request-Email"
 
-// taskPriorityChangedPayload is the SSE event body. JSON-serialised onto
-// the existing /api/stream/events channel; the event is tagged
-// `private: "false"` so all connected SSE clients see it regardless of
-// their per-repo permissions — the audit trail is the design's only
-// authorisation check, so visibility is intentionally global.
-type taskPriorityChangedPayload struct {
+// taskPriorityChangedEvent is the event published on /api/stream/events.
+// It is tagged `private: "false"`, so every stream client receives it,
+// whether signed in or not. It therefore names only the task and its
+// priorities; who made the change stays in the audit row and the response.
+type taskPriorityChangedEvent struct {
 	Type        string `json:"type"`
 	TaskID      string `json:"task_id"`
 	OldPriority int64  `json:"old_priority"`
 	NewPriority int64  `json:"new_priority"`
-	ActorEmail  string `json:"actor_email"`
+}
+
+// taskPriorityChangedPayload is the response to the caller who made the
+// change: the event plus the actor the audit row recorded.
+type taskPriorityChangedPayload struct {
+	taskPriorityChangedEvent
+	ActorEmail string `json:"actor_email"`
 }
 
 type patchPriorityRequest struct {
@@ -127,15 +132,14 @@ func PatchTaskPriority(c *gin.Context) {
 			Msg("priority: AUDIT WRITE FAILED — priority changed without audit row")
 	}
 
-	payload := taskPriorityChangedPayload{
+	event := taskPriorityChangedEvent{
 		Type:        taskPriorityChangedEventType,
 		TaskID:      taskID,
 		OldPriority: oldPriority,
 		NewPriority: req.Priority,
-		ActorEmail:  actorEmail,
 	}
 
-	if data, err := json.Marshal(payload); err == nil {
+	if data, err := json.Marshal(event); err == nil {
 		server.Config.Services.Pubsub.Publish(pubsub.Message{
 			Labels: map[string]string{
 				"private": "false",
@@ -146,5 +150,5 @@ func PatchTaskPriority(c *gin.Context) {
 		log.Error().Err(err).Msg("priority: failed to marshal SSE event")
 	}
 
-	c.JSON(http.StatusOK, payload)
+	c.JSON(http.StatusOK, taskPriorityChangedPayload{taskPriorityChangedEvent: event, ActorEmail: actorEmail})
 }
