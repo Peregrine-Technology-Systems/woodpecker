@@ -159,7 +159,7 @@ func (s *RPC) Next(c context.Context, agentFilter rpc.Filter) (*rpc.Workflow, er
 		}
 
 		if task.ShouldRun() {
-			if err := s.checkReserved(agentLabel, task); err != nil {
+			if err := s.checkReserved(c, agentLabel, task); err != nil {
 				s.refuseReserved(c, agentLabel, task, err)
 				continue
 			}

@@ -23,6 +23,7 @@ import (
 	pipelineConsts "go.woodpecker-ci.org/woodpecker/v3/pipeline"
 	"go.woodpecker-ci.org/woodpecker/v3/server/model"
 	"go.woodpecker-ci.org/woodpecker/v3/server/queue"
+	"go.woodpecker-ci.org/woodpecker/v3/server/workflowtoken"
 )
 
 // onlyAskedFor narrows a reserved agent's filter to the work that asks for it
@@ -40,8 +41,10 @@ func (s *RPC) onlyAskedFor(agent string, filter queue.FilterFn) queue.FilterFn {
 }
 
 // checkReserved returns why the task may not run on the agent, or nil. It goes
-// by the server's record of the run, never by what the workflow says.
-func (s *RPC) checkReserved(agent string, task *model.Task) error {
+// by the server's record of the run, never by what the workflow says. Once a
+// rule lets the run in, the forge must also show its commit on the repo's
+// default branch; anything but a clear yes is a refusal.
+func (s *RPC) checkReserved(c context.Context, agent string, task *model.Task) error {
 	if !s.reserved.Reserved(agent) {
 		return nil
 	}
@@ -49,7 +52,25 @@ func (s *RPC) checkReserved(agent string, task *model.Task) error {
 	if err != nil {
 		return err
 	}
-	return s.reserved.Check(agent, run.Pipeline)
+	if err := s.reserved.Check(agent, run.Pipeline); err != nil {
+		return err
+	}
+	return s.onDefaultBranch(c, run)
+}
+
+func (s *RPC) onDefaultBranch(c context.Context, run workflowtoken.Run) error {
+	branch := run.Repo.Branch
+	if branch == "" {
+		return fmt.Errorf("repo %d has no default branch on record", run.Repo.ID)
+	}
+	on, err := s.askCommitOnBranch(c, run, branch)
+	if err != nil {
+		return fmt.Errorf("cannot tell whether commit %q is on the default branch %q: %w", run.Pipeline.Commit, branch, err)
+	}
+	if !on {
+		return fmt.Errorf("commit %q is not on the default branch %q", run.Pipeline.Commit, branch)
+	}
+	return nil
 }
 
 func (s *RPC) refuseReserved(c context.Context, agent string, task *model.Task, cause error) {

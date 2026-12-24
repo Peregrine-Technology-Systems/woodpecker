@@ -63,6 +63,12 @@ func (s *RPC) commitOnMain(c context.Context, run workflowtoken.Run) workflowtok
 }
 
 func (s *RPC) askCommitOnMain(c context.Context, run workflowtoken.Run) (bool, error) {
+	return s.askCommitOnBranch(c, run, mainBranch)
+}
+
+// askCommitOnBranch asks the forge whether the branch contains the run's
+// commit, waiting at most commitOnMainTimeout.
+func (s *RPC) askCommitOnBranch(c context.Context, run workflowtoken.Run, branch string) (bool, error) {
 	ctx, cancel := context.WithTimeout(c, commitOnMainTimeout)
 	defer cancel()
 	fg, err := server.Config.Services.Manager.ForgeFromRepo(run.Repo)
@@ -78,5 +84,5 @@ func (s *RPC) askCommitOnMain(c context.Context, run workflowtoken.Run) (bool, e
 		return false, err
 	}
 	forge.Refresh(ctx, fg, s.store, user)
-	return checker.CommitOnBranch(ctx, user, run.Repo, run.Pipeline.Commit, mainBranch)
+	return checker.CommitOnBranch(ctx, user, run.Repo, run.Pipeline.Commit, branch)
 }
