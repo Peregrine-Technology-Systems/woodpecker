@@ -59,8 +59,13 @@ func (r *Rules) Reserved(agent string) bool {
 }
 
 // Check returns why the run may not use the agent, or nil if a rule allows it.
-// Rules that cannot be read allow nobody.
+// Rules that cannot be read allow nobody. A restart is refused even when its
+// repo, event and ref match, because it runs the configuration stored with
+// the run it copies, not the one at the ref now; a new run reads that.
 func (r *Rules) Check(agent string, p *model.Pipeline) error {
+	if p.Parent != 0 {
+		return fmt.Errorf("the agent %q does not take a restart; start a new run", agent)
+	}
 	if len(p.AdditionalVariables) > 0 || len(p.RestartVariables) > 0 {
 		return fmt.Errorf("the agent %q does not take a run with added variables", agent)
 	}

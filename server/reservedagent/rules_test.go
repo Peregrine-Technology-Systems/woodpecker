@@ -86,3 +86,14 @@ func TestCheck_WithoutAReadableFileNobodyMay(t *testing.T) {
 	t.Setenv(EnvFile, "")
 	assert.Error(t, FromEnv().Check("builder", push()))
 }
+
+func TestCheck_ARestartIsRefusedEvenWhenItsRunMatches(t *testing.T) {
+	r := fromFile(t, "builder 9 push refs/heads/main")
+	require.NoError(t, r.Check("builder", push()), "a new run with the same repo, event and ref")
+
+	restart := push()
+	restart.Parent = 41
+	err := r.Check("builder", restart)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `the agent "builder" does not take a restart; start a new run`)
+}

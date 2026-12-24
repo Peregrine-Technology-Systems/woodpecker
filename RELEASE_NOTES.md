@@ -3,6 +3,7 @@
 ## Unreleased
 
 - fix: a reserved agent (#463) takes a run only when the forge shows its commit on the repo's default branch; any other answer, an error or a timeout refuses it (#486).
+- fix: a reserved agent (#463) does not take a restart, even when the restarted run matches a rule; it says "start a new run" (#483).
 - fix: the `task_priority_changed` event on the event stream carries only `type`, `task_id`, `old_priority` and `new_priority` (#481). The audit row and the response to the caller are unchanged.
 - feat: the server can hand a workflow a GitHub token with just the rights it needs (#476; a fork addition). It needs a GitHub App (#303) and is off unless configured; then only listed repos change.
   - **What a step finds:** `CI_GITHUB_TOKEN` for its own repo, and `CI_GITHUB_TOKEN_DEPS` for the other repos the list lets it read. `CI_GITHUB_TOKEN_FROM=server` is set in every step of a listed repo, also when there is no token. Agents need no new version.
