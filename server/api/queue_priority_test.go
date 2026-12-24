@@ -10,12 +10,14 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -203,4 +205,67 @@ func TestPatchTaskPriority_QueueErrorReturns500(t *testing.T) {
 
 	api.PatchTaskPriority(c)
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// The event published on the stream names the task and its priorities and
+// nothing about who made the change.
+func TestPatchTaskPriority_StreamEventHasNoActor(t *testing.T) {
+	c, w, mockQueue, mockStore := setupPatchPriorityCtx(t, `{"priority": 5}`, nil)
+	mockQueue.On("UpdatePriority", "task-abc", int64(5)).Return(int64(1), nil)
+	mockStore.On("PriorityAuditInsert", mock.Anything).Return(nil)
+
+	got := make(chan pubsub.Message, 16)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go server.Config.Services.Pubsub.Subscribe(ctx, func(m pubsub.Message) { got <- m })
+	waitSubscribed(t, got)
+
+	api.PatchTaskPriority(c)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	event := nextEvent(t, got)
+	assert.Equal(t, "task_priority_changed", event["type"])
+	assert.Equal(t, "task-abc", event["task_id"])
+	assert.EqualValues(t, 1, event["old_priority"])
+	assert.EqualValues(t, 5, event["new_priority"])
+	assert.NotContains(t, event, "actor_email")
+	assert.Len(t, event, 4)
+}
+
+const probeLabel = "test-probe"
+
+// waitSubscribed publishes probes until the subscriber has seen one, so the
+// event under test cannot be published before anyone is listening.
+func waitSubscribed(t *testing.T, got <-chan pubsub.Message) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		server.Config.Services.Pubsub.Publish(pubsub.Message{Labels: map[string]string{probeLabel: "1"}})
+		select {
+		case <-got:
+			return
+		case <-time.After(10 * time.Millisecond):
+		case <-deadline:
+			t.Fatal("subscriber never registered")
+		}
+	}
+}
+
+// nextEvent returns the first message that is not a probe, decoded.
+func nextEvent(t *testing.T, got <-chan pubsub.Message) map[string]any {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case m := <-got:
+			if m.Labels[probeLabel] != "" {
+				continue
+			}
+			var event map[string]any
+			require.NoError(t, json.Unmarshal(m.Data, &event))
+			return event
+		case <-deadline:
+			t.Fatal("no event published")
+		}
+	}
 }
